@@ -35,7 +35,7 @@ export default function About() {
           <p className="lead">I build software for places where the spreadsheet has stopped coping.</p>
           <p>One example: Mezvo sells bags at stalls where the internet drops in the middle of a sale. Their app had to work without it, so it does.</p>
           <p>I like the whole job, from the first conversation about what is going wrong to the day people start using the thing.</p>
-          <p>I live in Mumbai and I am finishing a computer science degree. Away from the desk it is football, music, the odd game, and reading too much about space.</p>
+          <p>I live in Mumbai and I am finishing a computer science degree. Away from the desk it is football, music, gaming, a good puzzle, and reading too much about space.</p>
           <div className="ways">
             <a className="btn" href={`mailto:${EMAIL}`}>Email me</a>
             <a className="btn ghost" href="/Nishit-Jain-Resume.pdf" download>Download resume</a>
