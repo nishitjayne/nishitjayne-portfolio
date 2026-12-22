@@ -2,20 +2,22 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { projects } from '@/lib/projects'
+import { EMAIL, projects } from '@/lib/projects'
 import Stage, { Rail, beside, clamp, font, lerp, smoothstep, useDrawing, type Progress, type SceneProps, type Stop } from './Stage'
 import { DispatchDesk, Box, CrookedHouse, EmptyPlot, MapleTree, Mat, ROUNDED_BAG as BAG, RobotPost, TempleGate } from './Interiors'
 import { Cat, ChaiCart, Kite, Lamps, Plant, Stars, WaterTank } from './Outdoors'
 import { Air, Awning, Balcony, Cooler, Ground, Wall, Window } from './Facade'
 import { Fireworks, Towers } from './Finale'
 import { Study } from './Study'
-import { FINALE, HOME, PLOT, centre, lateness, random, type Point } from './plan'
+import { FINALE, HOME, MALL, PLOT, centre, lateness, random, type Point } from './plan'
+import { MarketFront, VadaPavCart } from './Stalls'
+import { Tap } from './Tap'
 
 const GAP = 6.4
-const END = 7 // the empty plot, after the house
+const END = 8 // the empty plot, after the house and the market
 const FRONTS = [...projects, { name: 'Nishit’s House', wall: '#a9c4ec', trim: '#2f5a9e' }]
 // how far back the camera stands for each shop, and how high it looks: some have tall roofs
-const VIEWS = [[11.4, 2.4], [12.6, 3.2], [12.8, 3.3], [11.6, 2.6], [12.8, 3.2], [11.4, 2.45], [11.6, 2.6]]
+const VIEWS = [[11.4, 2.4], [12.6, 3.2], [12.8, 3.3], [11.6, 2.6], [12.8, 3.2], [11.4, 2.45], [11.6, 2.6], [14.6, 3.7]]
 const STOPS: Stop[] = [
   { at: 0, eye: [-6, 4.1, 17], look: [0, 2.7, 0] },
   ...VIEWS.map(([z, y], i): Stop => ({ at: centre(i), eye: [GAP * i + 0.3, y + 0.1, z], look: [GAP * i, y, 0] })),
@@ -23,14 +25,14 @@ const STOPS: Stop[] = [
   { at: FINALE, eye: [GAP * END, 5.4, 27], look: [GAP * END, 5.6, 0], wide: 6.2, tall: 17, rise: 8 },
   { at: 1, eye: [GAP * END, 5.4, 27.6], look: [GAP * END, 5.6, 0], wide: 6.3, tall: 17, rise: 8 },
 ]
-const LAMPS = Array.from({ length: 9 }, (_, i) => GAP * (i - 0.5))
+const LAMPS = Array.from({ length: 10 }, (_, i) => GAP * (i - 0.5))
 const LAMP_LIGHTS = LAMPS.map((x): Point => [x, 4.42, 1.74])
 // strung from pole to pole, bowing in over the shop fronts
 const droop = (u: number): Point => {
   const t = u - Math.floor(u)
   return [-GAP / 2 + u * GAP, 4.5 - Math.sin(t * Math.PI) * 0.52, 2.24 - Math.sin(t * Math.PI) * 1.02]
 }
-const BULBS = Array.from({ length: 96 }, (_, i) => droop((i + 0.5) / 12))
+const BULBS = Array.from({ length: 108 }, (_, i) => droop((i + 0.5) / 12))
 const WALK: [number, number][] = [[0, -1.1], ...VIEWS.map((_, i): [number, number] => [centre(i), GAP * i + 1.05]), [PLOT, GAP * END + 1.05], [1, GAP * END + 1.3]]
 
 const openness = (p: number, index: number) => smoothstep(p, centre(index) - 0.1, centre(index) - 0.025)
@@ -76,6 +78,7 @@ function Shop({ index, sign: name = FRONTS[index].name, progress, upstairs = tru
   })
   return (
     <group ref={whole} position={[x, 0, 0]}>
+      <Tap {...(index === HOME ? { hint: 'Come in and meet me', go: '/about' } : { hint: `Step inside ${projects[index].name}`, go: `/work/${projects[index].slug}` })}>
       <Wall at={[0, 1.45, -2.3]} size={[4.6, 2.9, 0.2]} color={wall} />
       <Wall at={[-2.3, 1.45, -1.1]} size={[0.3, 2.9, 2.6]} color={wall} />
       <Wall at={[2.3, 1.45, -1.1]} size={[0.3, 2.9, 2.6]} color={wall} />
@@ -113,6 +116,7 @@ function Shop({ index, sign: name = FRONTS[index].name, progress, upstairs = tru
         </>
       )}
       {children}
+      </Tap>
     </group>
   )
 }
@@ -218,6 +222,9 @@ function Observatory({ progress }: { progress: Progress }) {
   )
 }
 
+const AUTO = ['Bandra? Nahi jaayega.', 'Meter is broken. Since 2009.', 'Bhaiya, chalo! He did not stop.']
+let said = 0
+
 function Rickshaw() {
   const auto = useRef<THREE.Group>(null)
   useFrame(({ clock }) => {
@@ -228,6 +235,7 @@ function Rickshaw() {
   })
   return (
     <group ref={auto} position={[-24, 0, 4.2]}>
+      <Tap hint="Hail the auto" say={() => AUTO[(said++) % AUTO.length]} grow={1}>
       <Box at={[0, 0.58, 0]} size={[1.75, 0.5, 1]} color="#2f7a4f" />
       <Box at={[0, 0.86, 0]} size={[1.77, 0.06, 1.02]} color="#f2b91d" />
       <Box at={[-0.1, 1.83, 0]} size={[1.5, 0.12, 1.06]} color="#f2b91d" />
@@ -244,6 +252,7 @@ function Rickshaw() {
       {[[-0.55, 0.5], [-0.55, -0.5], [0.72, 0]].map(([wx, wz]) => (
         <mesh key={`${wx}${wz}`} position={[wx, 0.25, wz]} rotation={[Math.PI / 2, 0, 0]} castShadow><cylinderGeometry args={[0.25, 0.25, 0.13, 24]} /><Mat color="#15131f" /></mesh>
       ))}
+      </Tap>
     </group>
   )
 }
@@ -276,7 +285,7 @@ function Skyline() {
     }
     return { blocks, panes }
   }, [])
-  const wire = useMemo(() => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 97 }, (_, i) => new THREE.Vector3(...droop(i / 12)))), 384, 0.013, 4), [])
+  const wire = useMemo(() => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 109 }, (_, i) => new THREE.Vector3(...droop(i / 12)))), 432, 0.013, 4), [])
   useLayoutEffect(() => {
     const m = new THREE.Object3D()
     city.blocks.forEach((b, i) => {
@@ -320,13 +329,13 @@ function ShopLights({ progress }: { progress: Progress }) {
   useFrame(({ clock, camera, size }) => {
     // the middle of what is on screen: on a wide screen the caption side shows more street
     const middle = camera.position.x / GAP - (beside(size) ? camera.position.z * 0.028 : 0)
-    const first = clamp(Math.round(middle) - 1, 0, 5)
+    const first = clamp(Math.round(middle) - 1, 0, 6)
     lamps.current.forEach((lamp, i) => {
       if (!lamp) return
       const index = first + i
       const plot = index === END
       // a lamp about to be lent to another shop fades out first, instead of snapping off
-      const leaving = (i === 0 && first < 5) || (i === 2 && first > 0) ? 1 - smoothstep(Math.abs(index - middle), 1.36, 1.49) : 1
+      const leaving = (i === 0 && first < 6) || (i === 2 && first > 0) ? 1 - smoothstep(Math.abs(index - middle), 1.36, 1.49) : 1
       lamp.position.set(index * GAP, plot ? 3.4 : 2.3, plot ? 1.8 : -0.4)
       lamp.intensity = leaving * (plot ? 16 : openness(progress.current, index) * (14 + Math.sin(clock.elapsedTime * 2.3 + index) * 0.5))
     })
@@ -378,6 +387,9 @@ function WarmUp({ onReady }: { onReady: () => void }) {
   return null
 }
 
+const CHAI = ['One cutting chai. Sugar is not optional.', 'Chai is on me if we work together.', 'Your third chai. Nobody is counting. Except me.']
+let poured = 0
+
 const DUSK = new THREE.Color('#c98a8f')
 const DARK = new THREE.Color('#3f3563')
 
@@ -425,10 +437,13 @@ function Scene({ progress, still, onReady }: SceneProps) {
       <Shop index={HOME} progress={progress}><Study /></Shop>
       <Towers x={GAP * END} progress={progress} />
       {!still && <Fireworks x={GAP * END} progress={progress} />}
-      <EmptyPlot x={GAP * END} />
-      <ChaiCart at={[GAP * 3.5 - 0.06, 0.2, 0.72]} />
-      {[0, 3, 5, HOME].map((i) => <WaterTank key={i} at={[GAP * i + (i === 3 ? -1.1 : 1.2), 6.45, -1.2]} />)}
-      {[0, 1, 3, 5, HOME].map((i) => <Plant key={i} at={[GAP * i - 2.15, 0.2, 0.75]} leaf={i % 2 ? '#3f8f63' : '#6aa84f'} pot={i % 2 ? '#e2683c' : '#4a469c'} />)}
+      <MarketFront x={GAP * MALL} progress={progress} open={(p) => openness(p, MALL)} />
+      <Tap at={[GAP * END, 0, 0]} hint="Claim the plot" go={`mailto:${EMAIL}`} grow={1.02}><EmptyPlot x={0} /></Tap>
+      <Tap at={[GAP * 3.5 - 0.06, 0.2, 0.72]} hint="Cutting chai" say={() => CHAI[(poured++) % CHAI.length]} grow={1.08}><ChaiCart at={[0, 0, 0]} /></Tap>
+      {/* outside the market, a little left of the lamp post so it never stands in front of the name */}
+      <VadaPavCart at={[GAP * 7.5 - 0.6, 0.213, 1.12]} turn={-0.1} scale={0.66} />
+      {[0, 3, 5, HOME].map((i) => <Tap key={i} at={[GAP * i + (i === 3 ? -1.1 : 1.2), 6.45, -1.2]} hint="Water tank" say="Every roof in Mumbai has one. They are always black." grow={1.08}><WaterTank at={[0, 0, 0]} /></Tap>)}
+      {[0, 1, 3, 5, HOME].map((i) => <Tap key={i} at={[GAP * i - 2.15, 0.2, 0.75]} hint="Water the plant" say="Watered. It says thank you." grow={1.15}><Plant at={[0, 0, 0]} leaf={i % 2 ? '#3f8f63' : '#6aa84f'} pot={i % 2 ? '#e2683c' : '#4a469c'} /></Tap>)}
       <Cat walk={WALK} progress={progress} still={still} />
       {!still && <Rickshaw />}
       <WarmUp onReady={onReady} />

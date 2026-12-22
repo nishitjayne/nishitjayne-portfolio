@@ -22,6 +22,7 @@ export function QuickMenu() {
       <summary>Menu</summary>
       <ul>
         {projects.map((p) => <li key={p.slug}><Link href={`/work/${p.slug}`} aria-current={path === `/work/${p.slug}` ? 'page' : undefined}>{p.name}<span>{p.kind}</span></Link></li>)}
+        <li><Link href="/mall" aria-current={path === '/mall' ? 'page' : undefined}>Stall market<span>Six smaller projects</span></Link></li>
         <li><Link href="/projects" aria-current={path === '/projects' ? 'page' : undefined}>All projects</Link></li>
         <li className="apart"><Link href="/about" aria-current={path === '/about' ? 'page' : undefined}>About me</Link></li>
         <li><Link href="/about#resume" onClick={close}>Resume</Link></li>

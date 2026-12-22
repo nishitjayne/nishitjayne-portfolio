@@ -5,6 +5,7 @@ import * as THREE from 'three'
 import { Box, Mat } from './Interiors'
 import { clamp, damp, font, smoothstep, useDrawing, type Progress } from './Stage'
 import { FINALE, PLOT, lateness, random, through, type Point } from './plan'
+import { Tap, blocked, tell } from './Tap'
 
 /** Lamp posts, the cables between them, and pools of light that appear as it gets dark. */
 export function Lamps({ xs, progress }: { xs: number[]; progress: Progress }) {
@@ -85,7 +86,7 @@ export function Stars({ progress }: { progress: Progress }) {
   return (
     <>
       <points geometry={geometry} frustumCulled={false}><pointsMaterial ref={points} color="#ffffff" size={2} sizeAttenuation={false} transparent opacity={0} fog={false} /></points>
-      <mesh ref={moon}><sphereGeometry args={[1.5, 32, 20]} /><meshBasicMaterial color="#fff1cf" fog={false} /></mesh>
+      <Tap hint="The moon" say="I did not build the moon. Yet." grow={1} hit={false}><mesh ref={moon}><sphereGeometry args={[1.5, 32, 20]} /><meshBasicMaterial color="#fff1cf" fog={false} /></mesh></Tap>
     </>
   )
 }
@@ -199,9 +200,11 @@ export function Kite({ at, from }: { at: Point; from: Point }) {
   return (
     <>
       <group ref={kite} position={at}>
-        <mesh geometry={SAIL}><meshBasicMaterial vertexColors side={THREE.DoubleSide} /></mesh>
-        <mesh geometry={SPINE}><meshBasicMaterial color="#6b2438" /></mesh>
-        <mesh geometry={BOW}><meshBasicMaterial color="#6b2438" /></mesh>
+        <Tap hint="Fly the kite" say="Kai po che! Nobody cut it, it is just showing off." grow={1.15}>
+          <mesh geometry={SAIL}><meshBasicMaterial vertexColors side={THREE.DoubleSide} /></mesh>
+          <mesh geometry={SPINE}><meshBasicMaterial color="#6b2438" /></mesh>
+          <mesh geometry={BOW}><meshBasicMaterial color="#6b2438" /></mesh>
+        </Tap>
       </group>
       <primitive object={line} />
       <group position={from}>
@@ -278,9 +281,9 @@ export function Cat({ walk: points, progress, still }: { walk: [number, number][
       ref={cat}
       position={[points[0][1], 0.22, 1.7]}
       scale={1.15}
-      onClick={(e) => { e.stopPropagation(); if (poked.current > 1.7) { setSays((n) => (poked.current > 8.9 && n === 0 ? 0 : (n + 1) % 4)); poked.current = 0 } }}
-      onPointerOver={() => { document.body.style.cursor = 'pointer' }}
-      onPointerOut={() => { document.body.style.cursor = '' }}
+      onClick={(e) => { e.stopPropagation(); if (blocked(e)) return; if (poked.current > 1.7) { setSays((n) => (poked.current > 8.9 && n === 0 ? 0 : (n + 1) % 4)); poked.current = 0 } }}
+      onPointerMove={(e) => { e.stopPropagation(); tell('hint', blocked(e) ? null : 'Poke the cat') }}
+      onPointerOut={() => tell('hint', null)}
     >
       <mesh position={[0.05, 0.45, 0]} visible={false}><boxGeometry args={[1.2, 1.05, 0.65]} /></mesh>
       <mesh position={[0, 0.36, 0]} rotation={[0, 0, Math.PI / 2]} scale={[1.06, 1, 0.94]} castShadow><capsuleGeometry args={[0.155, 0.32, 8, 20]} />{fur}</mesh>

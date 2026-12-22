@@ -3,7 +3,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Shots } from '@/components/Shots'
-import { everything } from '@/lib/projects'
+import { everything, stalls } from '@/lib/projects'
 
 type Props = { params: Promise<{ slug: string }> }
 export const dynamicParams = false
@@ -49,7 +49,7 @@ export default async function Work({ params }: Props) {
           </aside>
         </div>
         <nav className="onward" aria-label="More projects">
-          <Link className="btn ghost" href="/">Back to the street</Link>
+          {stalls.includes(p) ? <Link className="btn ghost" href="/mall">Back to the market</Link> : <Link className="btn ghost" href="/">Back to the street</Link>}
           <Link className="btn ghost" href="/projects">All projects</Link>
           <Link className="btn" href={`/work/${next.slug}`}>Next door: {next.name}</Link>
         </nav>

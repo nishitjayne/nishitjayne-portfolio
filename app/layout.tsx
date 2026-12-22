@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next'
 import { Gabarito } from 'next/font/google'
 import Link from 'next/link'
 import { QuickMenu } from '@/components/QuickMenu'
+import { TopBack } from '@/components/Back'
 import { EMAIL, GITHUB, LINKEDIN } from '@/lib/projects'
 import './globals.css'
 
@@ -22,7 +23,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         <header className="wrap top">
           <Link href="/#home" className="brand" aria-label="Nishit Jain: go to my house on the street"><img src="/logo.svg" alt="" width={40} height={40} />Nishit Jain</Link>
           <div className="pill">
-            <Link href="/#start" className="go">Start</Link>
+            <TopBack />
             <QuickMenu />
           </div>
         </header>

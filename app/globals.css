@@ -41,7 +41,7 @@ html { scroll-behavior: smooth; }
 .btn.ghost { background: transparent; border-color: var(--ink); color: var(--ink); }
 
 /* the street */
-.street { position: relative; height: 1320vh; }
+.street { position: relative; height: 1466vh; }
 .sky, .night { position: fixed; inset: 0; }
 .sky { background: linear-gradient(#4b4585 0%, #a36a96 42%, #f3a27c 72%, #f7bd8d 100%); }
 .night { background: linear-gradient(#0f1233 0%, #272655 45%, #4c3a6e 75%, #6a4a78 100%); opacity: 0.005; } /* too faint to see, but enough that it is painted while the page loads and not halfway down the street */
@@ -49,8 +49,20 @@ html { scroll-behavior: smooth; }
 .poster { position: absolute; inset: 0; overflow: hidden; background: inherit; transition: opacity 900ms ease-out, visibility 0s 900ms; }
 .poster img { position: absolute; left: 50%; top: 50%; width: 100%; max-width: none; translate: -50% -50%; }
 .awake .poster { opacity: 0; visibility: hidden; }
-.waking { position: fixed; z-index: 1; left: 50%; bottom: 28px; translate: -50% 0; min-height: 52px; padding: 0 22px; display: flex; align-items: center; gap: 14px; border-radius: 18px; background: var(--ink); color: var(--paper); font-weight: 700; white-space: nowrap; transition: opacity 400ms, visibility 0s 400ms; }
-.awake .waking, .picture .waking { opacity: 0; visibility: hidden; }
+.street:not(.tired) .poster { transition: none; } /* the shutter hides the swap; it only needs to fade when the shutter gave up waiting */
+/* the loading screen: a shop shutter that rolls up when the scene is ready */
+.shutter { position: fixed; inset: 0; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 96px 20px 72px; background: repeating-linear-gradient(180deg, #b9bdc9 0 18px, #9ea3b3 18px 30px, #6b7084 30px 34px); transition: translate 850ms cubic-bezier(0.32, 0.72, 0, 1), visibility 0s 850ms; }
+.shutter::after { content: ""; position: absolute; inset: auto 0 0; height: 24px; background: #4d5266; box-shadow: 0 -3px 0 #3b3f52; }
+.shutter.up { translate: 0 -100%; visibility: hidden; }
+.shutter .board { padding: 12px 34px 14px; border: 4px solid #fff1dc; border-radius: 12px; background: var(--accent); color: #fff8ea; font-weight: 800; font-size: clamp(2rem, 6vw, 3.6rem); line-height: 1.05; letter-spacing: -0.02em; text-align: center; box-shadow: 0 10px 0 #6e1430, 0 22px 34px rgb(20 14 45 / 0.35); }
+.bazaar .shutter .board { background: #16615a; box-shadow: 0 10px 0 #0b3b36, 0 22px 34px rgb(20 14 45 / 0.35); }
+.shutter .note { position: relative; margin-top: 14px; rotate: -3deg; padding: 18px 22px 16px; background: #fffdf4; color: var(--ink); font-weight: 700; font-size: 1.2rem; line-height: 1.3; text-align: center; box-shadow: 0 8px 18px rgb(20 14 45 / 0.3); }
+.shutter .note::before { content: ""; position: absolute; top: -11px; left: 50%; width: 86px; height: 24px; translate: -50% 0; rotate: 4deg; background: rgb(255 232 160 / 0.9); }
+.shutter .opening { min-height: 46px; padding: 0 18px; display: flex; align-items: center; border-radius: 14px; background: var(--ink); color: var(--paper); font-weight: 700; white-space: nowrap; }
+.shutter .lock { position: absolute; bottom: 34px; left: 50%; width: 34px; height: 28px; translate: -50% 0; border-radius: 6px; background: #f0b429; box-shadow: 0 4px 0 #a87a10; }
+.shutter .lock::before { content: ""; position: absolute; left: 5px; top: -17px; width: 24px; height: 22px; border: 5px solid #c9ccd8; border-bottom: 0; border-radius: 12px 12px 0 0; }
+.bazaar .sky { background: radial-gradient(circle at 50% 30%, #4a3a6e, #1f1a33 70%); }
+.street.bazaar { height: 1080vh; }
 .bulbs { display: flex; gap: 7px; }
 .bulbs i { width: 11px; height: 11px; border-radius: 50%; background: #ffd27a; opacity: 0.25; animation: bulb 1.5s infinite; }
 .bulbs i:nth-child(2) { animation-delay: 0.16s; }
@@ -68,6 +80,18 @@ html { scroll-behavior: smooth; }
 .ways { display: flex; flex-wrap: wrap; gap: 10px; }
 .ways .btn { min-height: 48px; padding-inline: 18px; font-size: 1rem; }
 body:has(.street) .foot { display: none; }
+/* what is under the pointer in the 3D scene, and what it says when clicked */
+.hint { position: fixed; z-index: 3; left: 0; top: 0; padding: 8px 14px; border-radius: 12px; background: var(--ink); color: var(--paper); font-weight: 700; font-size: 0.95rem; line-height: 1.2; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity 120ms ease-out; }
+.hint[data-on] { opacity: 1; }
+.hint[data-card] { width: 290px; padding: 0 16px 14px; border-top: 8px solid var(--trim); border-radius: 14px; background: var(--paper); color: var(--ink); white-space: normal; box-shadow: 0 14px 34px rgb(15 12 30 / 0.38); display: grid; gap: 4px; }
+.hint[data-card] strong { padding-top: 12px; font-size: 1.2rem; font-weight: 800; line-height: 1.15; }
+.hint[data-card] span { justify-self: start; padding: 2px 8px; border-radius: 8px; background: var(--trim); color: #fff8ea; font-size: 0.8rem; font-weight: 700; }
+.hint[data-card] p { margin-top: 4px; font-weight: 500; font-size: 0.98rem; line-height: 1.35; text-wrap: pretty; }
+.hint[data-card] em { margin-top: 6px; font-style: normal; font-weight: 800; font-size: 0.9rem; color: var(--trim); }
+@media (hover: none) { .hint { display: none; } }
+.bubble { position: fixed; z-index: 3; width: max-content; max-width: 280px; padding: 12px 16px; border-radius: 16px; background: var(--paper); color: var(--ink); font-weight: 700; line-height: 1.3; text-align: center; box-shadow: 0 14px 34px rgb(15 12 30 / 0.38); pointer-events: none; translate: -50% calc(-100% - 18px); transform-origin: 50% 100%; animation: pop 220ms var(--out); }
+.bubble::after { content: ""; position: absolute; left: 50%; bottom: -9px; width: 18px; height: 18px; translate: -50% 0; rotate: 45deg; background: inherit; border-radius: 0 0 4px 0; }
+@keyframes pop { from { opacity: 0; scale: 0.95; } }
 
 /* a page settles in from the top down */
 @keyframes settle { from { opacity: 0; translate: 0 12px; } }
@@ -168,8 +192,24 @@ body:has(.street) .foot { display: none; }
   .caption .btn { min-height: 48px; }
   .ways { gap: 8px; }
   .poster img { top: 36%; width: 100%; translate: -50% -46.35%; }
-  .waking { top: 84px; bottom: auto; min-height: 46px; padding: 0 18px; font-size: 0.95rem; }
+  .shutter { gap: 16px; }
+  .shutter .note { font-size: 1.05rem; }
   .ways .btn { padding-inline: 14px; }
+}
+/* phones: smaller words, so the street keeps most of the screen */
+@media (max-width: 640px) {
+  .caption, .caption[data-to="1"] { left: 12px; right: 12px; bottom: 12px; padding: 14px 16px; gap: 8px; border-radius: 16px; }
+  .caption h1 { font-size: 1.45rem; }
+  .caption h2 { font-size: 1.32rem; }
+  .caption p { font-size: 0.92rem; line-height: 1.32; }
+  .caption .btn, .ways .btn { min-height: 44px; padding: 6px 14px; font-size: 0.95rem; }
+  .ways { gap: 6px; }
+  .shutter .board { padding: 10px 22px 12px; font-size: 1.9rem; }
+  .shutter .note { font-size: 0.98rem; }
+  .shutter .opening { min-height: 40px; font-size: 0.92rem; }
+  .bubble { max-width: 240px; padding: 10px 14px; font-size: 0.92rem; }
+  .brand { min-height: 48px; font-size: 1.02rem; }
+  .brand img { width: 34px; height: 34px; }
 }
 /* a phone on its side */
 @media (max-height: 520px) and (min-aspect-ratio: 21/20) {
@@ -206,14 +246,34 @@ body:has(.street) .foot { display: none; }
   .dots button { width: 16px; }
   .dots button::before { width: 11px; height: 11px; }
   .foot > span { margin-left: -14px; }
+  /* phones: every page reads a size down */
+  body { font-size: 16px; }
+  .btn { min-height: 46px; padding: 8px 18px; font-size: 1rem; }
+  .front h1, .market h1, .about h1 { font-size: 2.2rem; }
+  .lead { margin-top: 10px; font-size: 1.08rem; }
+  .story h2, .market h2 { font-size: 1.45rem; }
+  .story h2 ~ h2 { margin-top: 28px; }
+  .story > div p, .story > div li { font-size: 1.04rem; }
+  .story aside { padding: 20px; }
+  .sill { padding: 16px 18px 18px; }
+  .sill strong { font-size: 1.45rem; }
+  .about h2 { font-size: 1.7rem; }
+  .intro p, .ways-of-working li { font-size: 1.04rem; }
+  .intro .lead { font-size: 1.15rem; }
+  .ways-of-working strong { font-size: 1.18rem; }
+  .resume h4 { font-size: 1.2rem; }
+  .resume h5 { font-size: 1.02rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  .poster, .waking { transition: none; }
+  .poster { transition: none; }
+  .shutter { transition: opacity 300ms, visibility 0s 300ms; }
+  .shutter.up { translate: none; opacity: 0; }
   .bulbs i { animation-duration: 3s; }
   @keyframes bulb { 0%, 70%, 100% { opacity: 0.25; } 25% { opacity: 1; } }
   .btn, .shopfront { transition-property: background-color, border-color, color, box-shadow; }
   .shopfront:hover { translate: none; }
   @keyframes settle { from { opacity: 0; } }
   .quick ul, .dots button::before, .btn:active { scale: none !important; }
+  @keyframes pop { from { opacity: 0; } }
 }

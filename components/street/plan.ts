@@ -1,8 +1,10 @@
 /** Where everything sits along the scroll, shared by the words and the scene. */
-export const centre = (i: number) => 0.11 + i * 0.105 // six shops, a house and a plot, evenly spaced so the walk keeps one pace
-export const REACH = 0.0525 // captions hand over halfway between two stops
+export const centre = (i: number) => 0.1 + i * 0.09375 // six shops, a house, the market and a plot, evenly spaced so the walk keeps one pace
+export const REACH = 0.046875 // captions hand over halfway between two stops
 export const HOME = 6 // his own house, after the six shops
-export const PLOT = centre(7) // the empty plot, in step with the rest
+export const MALL = 7 // the market next door, where the six stalls live
+export const PLOT = centre(8) // the empty plot, in step with the rest
+export const ROOM = 1366 // how far the street scrolls, in vh: .street is this plus one screen tall
 export const FINALE = 0.955 // the camera has risen and the skyline is lighting up
 
 export type Point = [number, number, number]
