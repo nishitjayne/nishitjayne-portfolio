@@ -1,5 +1,5 @@
 'use client'
-import { useLayoutEffect, useRef, type ReactNode } from 'react'
+import { createContext, useContext, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import * as THREE from 'three'
 import { damp } from './Stage'
@@ -9,9 +9,11 @@ import type { Point } from './plan'
 export const tell = (kind: 'hint' | 'say' | 'go', detail: unknown) => dispatchEvent(new CustomEvent(`scene:${kind}`, { detail }))
 
 // the scene listens to the whole page, so a click on a caption or the top bar must not also land on the shop behind it
-export const blocked = (e: ThreeEvent<PointerEvent | MouseEvent>) => !!(e.nativeEvent.target as Element | null)?.closest?.('.caption, .top, .bubble, .shutter, a, button, summary')
+export const blocked = (e: ThreeEvent<PointerEvent | MouseEvent>) => !!(e.nativeEvent.target as Element | null)?.closest?.('.caption, .top, .bubble, .shutter, dialog, a, button, summary')
 
 let hovered: object | null = null
+// how many clickable things this one sits inside: a football in a house belongs to the football, not the house
+const Depth = createContext(0)
 
 /** A hover with more to say: a small card with a stall's details, the way a shop has its caption. */
 export type Card = { name: string; kind: string; line: string; trim: string; action: string }
@@ -39,6 +41,8 @@ export function Tap({ at, hint, go, say, onTap, grow = 1.03, hit = true, childre
   const box = useRef<THREE.Mesh>(null)
   const over = useRef(false)
   const me = useRef({})
+  const depth = useContext(Depth) + 1
+  const inner_ = (e: ThreeEvent<PointerEvent | MouseEvent>) => e.intersections.some((i) => (i.object.userData.tapDepth ?? 0) > depth)
   useLayoutEffect(() => {
     const [o, g, b] = [outer.current, inner.current, box.current]
     if (!hit || !o || !g || !b) return
@@ -72,9 +76,14 @@ export function Tap({ at, hint, go, say, onTap, grow = 1.03, hit = true, childre
     g.scale.setScalar(Math.abs(s - want) < 0.0005 ? want : s)
   })
   const events = {
-    onPointerMove: (e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); set(!blocked(e)) },
+    onPointerMove: (e: ThreeEvent<PointerEvent>) => {
+      if (inner_(e)) return set(false) // something clickable inside this one is under the pointer: it answers
+      e.stopPropagation()
+      set(!blocked(e))
+    },
     onPointerOut: () => set(false),
     onClick: (e: ThreeEvent<MouseEvent>) => {
+      if (inner_(e)) return
       e.stopPropagation()
       if (blocked(e)) return
       onTap?.()
@@ -85,8 +94,8 @@ export function Tap({ at, hint, go, say, onTap, grow = 1.03, hit = true, childre
   }
   return (
     <group ref={outer} position={at}>
-      <group ref={inner} {...(hit ? {} : events)}>{children}</group>
-      {hit && <mesh ref={box} visible={false} {...events}><boxGeometry /></mesh>}
+      <group ref={inner} {...(hit ? {} : events)}><Depth.Provider value={depth}>{children}</Depth.Provider></group>
+      {hit && <mesh ref={box} visible={false} userData={{ tapDepth: depth }} {...events}><boxGeometry /></mesh>}
     </group>
   )
 }

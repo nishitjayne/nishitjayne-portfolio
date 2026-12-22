@@ -8,6 +8,7 @@ import { Wall } from './Facade'
 import { font, smoothstep, useDrawing, type Progress } from './Stage'
 import type { Point } from './plan'
 import { Tap } from './Tap'
+import { Plant } from './Outdoors'
 
 const WOOD = '#5c3b34'
 const CREAM = '#f3e3c3'
@@ -182,7 +183,7 @@ const GOODS: Record<string, () => ReactNode> = {
 type Look = { name: string; wall: string; trim: string }
 
 /** A handcart with its name painted on the front, a striped canopy, and the goods laid out on top. */
-export function Cart({ look: { name, wall, trim }, at, turn = 0, scale = 1, children }: { look: Look; at?: Point; turn?: number; scale?: number; children?: ReactNode }) {
+function Cart({ look: { name, wall, trim }, at, turn = 0, scale = 1, children }: { look: Look; at?: Point; turn?: number; scale?: number; children?: ReactNode }) {
   const board = useDrawing(768, 180, (g) => {
     g.fillStyle = trim
     g.fillRect(0, 0, 768, 180)
@@ -286,7 +287,12 @@ export function VadaPavCart({ at, turn = 0, scale = 1 }: { at: Point; turn?: num
   )
 }
 
-/** The market on the street: glass doors that slide apart as you come near, and a stall's awning for each window upstairs. */
+// a marigold toran draped round the arch over the doors
+const TORAN = Array.from({ length: 31 }, (_, i) => { const a = (i / 30) * Math.PI; return [Math.cos(a) * 1.53, 3.2 + Math.sin(a) * 1.53, 0.27] as Point })
+// a string of bulbs across the hall, seen through the doors
+const HALL_BULBS = Array.from({ length: 11 }, (_, i) => { const t = i / 10; return [-1.45 + t * 2.9, 2.95 - Math.sin(t * Math.PI) * 0.28, -1.3] as Point })
+
+/** The market on the street: glass doors that slide apart as you come near, six little stalls inside, a chalkboard outside. */
 export function MarketFront({ x, progress, open }: { x: number; progress: Progress; open: (p: number) => number }) {
   const wall = '#f4c95d'
   const trim = '#16615a'
@@ -301,25 +307,42 @@ export function MarketFront({ x, progress, open }: { x: number; progress: Progre
     g.font = `800 112px ${font()}`
     g.fillText('Stall Market', 512, 88)
   })
+  // the far wall of the hall: warm plaster and a row of lit arches, so the room reads deeper than it is
   const inside = useDrawing(512, 512, (g) => {
     const warm = g.createLinearGradient(0, 0, 0, 512)
-    warm.addColorStop(0, '#ffcf87')
-    warm.addColorStop(1, '#e98a5a')
+    warm.addColorStop(0, '#f6c27e')
+    warm.addColorStop(1, '#d9875a')
     g.fillStyle = warm
     g.fillRect(0, 0, 512, 512)
-    // six little canopies down the hall, the far ones smaller
-    stalls.forEach((s, i) => {
-      const far = i % 3
-      const w = 120 - far * 26
-      const cx = (i < 3 ? 110 : 402) + (i < 3 ? far * 44 : -far * 44)
-      const top = 250 + far * 22
-      g.fillStyle = s.trim
-      g.fillRect(cx - w / 2, top, w, 22 - far * 4)
-      g.fillStyle = s.wall
-      g.fillRect(cx - w / 2 + 8, top + 60 - far * 8, w - 16, 70 - far * 16)
-    })
-    g.fillStyle = 'rgba(255,240,200,0.9)'
-    for (let i = 0; i < 9; i++) { g.beginPath(); g.arc(40 + i * 54, 70 + Math.sin(i) * 14, 7, 0, 7); g.fill() }
+    for (const cx of [86, 256, 426]) {
+      g.fillStyle = '#b8653f'
+      g.beginPath(); g.moveTo(cx - 62, 512); g.lineTo(cx - 62, 250); g.arc(cx, 250, 62, Math.PI, 0); g.lineTo(cx + 62, 512); g.fill()
+      const glow = g.createLinearGradient(0, 190, 0, 512)
+      glow.addColorStop(0, '#fff0c4')
+      glow.addColorStop(1, '#ffb866')
+      g.fillStyle = glow
+      g.beginPath(); g.moveTo(cx - 48, 512); g.lineTo(cx - 48, 252); g.arc(cx, 252, 48, Math.PI, 0); g.lineTo(cx + 48, 512); g.fill()
+    }
+    g.fillStyle = '#16615a'
+    g.fillRect(0, 120, 512, 14)
+  })
+  const board = useDrawing(360, 480, (g) => {
+    g.fillStyle = '#23352f'
+    g.fillRect(0, 0, 360, 480)
+    g.strokeStyle = '#8a5a3c'
+    g.lineWidth = 22
+    g.strokeRect(11, 11, 338, 458)
+    g.textAlign = 'center'
+    g.fillStyle = '#ffd27a'
+    g.font = `800 120px ${font()}`
+    g.fillText('6', 180, 150)
+    g.fillStyle = '#fff8ea'
+    g.font = `800 58px ${font()}`
+    g.fillText('stalls', 180, 222)
+    g.fillText('inside', 180, 284)
+    g.fillStyle = '#ff9db0'
+    g.font = `800 50px ${font()}`
+    g.fillText('Walk in', 180, 396)
   })
   useFrame(({ camera }) => {
     if (whole.current) whole.current.visible = Math.abs(camera.position.x - x) < 8 + camera.position.z * 0.85
@@ -333,8 +356,13 @@ export function MarketFront({ x, progress, open }: { x: number; progress: Progre
       {[-2.7, 2.7].map((sx) => <Wall key={sx} at={[sx, 3.4, -1.1]} size={[0.3, 6.8, 2.6]} color={wall} />)}
       {[-2.13, 2.13].map((sx) => <Wall key={sx} at={[sx, 1.6, 0]} size={[1.24, 3.2, 0.3]} color={wall} />)}
       <Wall at={[0, 4.95, 0]} size={[5.56, 3.5, 0.3]} color={wall} />
-      <Box at={[0, 0.08, -1.1]} size={[5.2, 0.16, 2.5]} color="#c9b49a" />
+      <Box at={[0, 0.08, -1.1]} size={[5.2, 0.16, 2.5]} color="#eadcc8" />
       <mesh position={[0, 1.65, -2.18]}><planeGeometry args={[3.0, 3.3]} /><meshBasicMaterial map={inside} toneMapped={false} /></mesh>
+      {/* six little stalls inside, one in each stall's colours: four along the back, two by the doors */}
+      {stalls.map((s, i) => i < 4
+        ? <Cart key={s.slug} look={s} at={[-1.2 + i * 0.8, 0.16, -1.72]} scale={0.36} />
+        : <Cart key={s.slug} look={s} at={[i === 4 ? -1.15 : 1.15, 0.16, -0.86]} turn={i === 4 ? 0.45 : -0.45} scale={0.42} />)}
+      {HALL_BULBS.map((at, i) => <mesh key={i} position={at}><sphereGeometry args={[0.05, 10, 8]} /><meshBasicMaterial color="#ffe2a3" toneMapped={false} /></mesh>)}
       {/* the fanlight over the doors, and its frame */}
       <mesh position={[0, 3.2, 0.16]}><circleGeometry args={[1.5, 40, 0, Math.PI]} /><meshBasicMaterial color="#ffd9a0" toneMapped={false} /></mesh>
       <mesh position={[0, 3.2, 0.18]}><torusGeometry args={[1.5, 0.08, 8, 40, Math.PI]} /><Mat color="#fff1dc" /></mesh>
@@ -348,6 +376,13 @@ export function MarketFront({ x, progress, open }: { x: number; progress: Progre
         ))}
       </group>
       <Box at={[0, 0.27, 0.4]} size={[3.4, 0.12, 0.5]} color="#fff1dc" />
+      {TORAN.map((at, i) => <mesh key={i} position={at}><icosahedronGeometry args={[0.085, 1]} /><meshStandardMaterial color={i % 2 ? '#ff8a1f' : '#ffc93c'} roughness={0.9} /></mesh>)}
+      {[-1.9, 1.9].map((px) => <group key={px} position={[px, 0.213, 0.62]} scale={1.3}><Plant at={[0, 0, 0]} leaf="#3f8f63" pot="#16615a" /></group>)}
+      {/* a chalkboard out on the pavement */}
+      <group position={[-1.6, 0.213, 1.35]} rotation={[0, 0.35, 0]}>
+        {[-1, 1].map((side) => <Box key={side} at={[0, 0.5, side * 0.16]} size={[0.62, 0.98, 0.04]} color="#8a5a3c" turn={[side * -0.3, 0, 0]} />)}
+        <mesh position={[0, 0.5, 0.185]} rotation={[-0.3, 0, 0]}><planeGeometry args={[0.56, 0.74]} /><meshStandardMaterial map={board} roughness={0.9} /></mesh>
+      </group>
       {/* upstairs: one small window per stall, each under that stall's colours */}
       {stalls.map((s, i) => (
         <group key={s.slug} position={[-2.05 + i * 0.82, 5.05, 0.16]}>

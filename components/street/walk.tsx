@@ -1,5 +1,5 @@
 'use client'
-import { Component, createElement, Fragment, useEffect, useState, type ReactNode, type RefObject } from 'react'
+import { Component, useEffect, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import { ramp } from './plan'
 
 /** If the 3D scene cannot be shown, everything else carries on without it. */
@@ -12,11 +12,11 @@ export class Guard extends Component<{ onFail: () => void; children: ReactNode }
     this.props.onFail()
   }
   render() {
-    return this.state.failed ? null : createElement(Fragment, null, this.props.children)
+    return this.state.failed ? null : this.props.children
   }
 }
 
-export type Waking = 'asleep' | 'slow' | 'awake' | 'picture'
+type Waking = 'asleep' | 'slow' | 'awake' | 'picture'
 
 /**
  * How far the 3D scene has got: asleep while it loads, slow after seven seconds, awake once it draws,
@@ -45,7 +45,7 @@ export const remember = (page: string, at?: number) => {
 }
 export const recall = (page: string) => sessionStorage.getItem(`walk:${page}`)
 
-export function canDraw() {
+function canDraw() {
   try {
     return !!document.createElement('canvas').getContext('webgl2')
   } catch {
@@ -110,4 +110,15 @@ export function useWalk(progress: RefObject<number>, captions: RefObject<(HTMLEl
     frame = requestAnimationFrame(step)
     return () => cancelAnimationFrame(frame)
   }, [progress, captions, still])
+}
+
+export type Caption = { from: number; to: number; trim: string; body: ReactNode }
+
+/** The signboards that come and go along the walk; useWalk fades each one between its from and to. */
+export function Captions({ list, els }: { list: Caption[]; els: RefObject<(HTMLElement | null)[]> }) {
+  return list.map((c, i) => (
+    <section key={i} className="caption" data-from={c.from} data-to={c.to} ref={(el) => { els.current[i] = el }} style={{ visibility: i ? 'hidden' : 'visible', '--trim': c.trim } as CSSProperties}>
+      {c.body}
+    </section>
+  ))
 }

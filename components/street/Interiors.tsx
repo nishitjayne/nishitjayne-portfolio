@@ -29,7 +29,7 @@ function Counter({ front, top }: { front: string; top: string }) {
   )
 }
 
-/** A crooked upstairs, a chimney that smokes and a counter of houses looking for owners. */
+/** A gabled upstairs with three level windows, a chimney that smokes and a counter of houses looking for owners. */
 export function CrookedHouse() {
   const sale = useDrawing(256, 136, (g) => {
     g.fillStyle = '#c9264f'
@@ -50,11 +50,11 @@ export function CrookedHouse() {
   })
   return (
     <>
-      <group position={[0, 3.82, -1.1]} rotation={[0, 0, 0.055]}>
+      <group position={[0, 3.82, -1.1]}>
         <Wall at={[0, 1.05, 0]} size={[4.3, 2.1, 2.3]} color="#9ed0ae" />
         <mesh position={[0, 2.75, 0]} rotation={[0, Math.PI / 4, 0]} scale={[1, 1, 0.72]} castShadow><coneGeometry args={[3.35, 1.5, 4]} /><Mat color="#b5432f" /></mesh>
-        {([[-1.25, 'plant', 0.05], [0.05, 'reader', -0.06], [1.35, 'bright', 0.04]] as const).map(([x, kind, turn], i) => <Window key={x} at={[x, 1.08 + (i % 2) * 0.1, 1.17]} kind={kind} turn={[0, 0, turn]} scale={0.78} />)}
-        <Box at={[1.25, 3.05, 0]} size={[0.42, 1.2, 0.42]} color="#7d3527" turn={[0, 0, -0.09]} />
+        {([[-1.3, 'plant'], [0, 'reader'], [1.3, 'bright']] as const).map(([x, kind]) => <Window key={x} at={[x, 1.1, 1.17]} kind={kind} scale={0.78} />)}
+        <Box at={[1.25, 3.05, 0]} size={[0.42, 1.2, 0.42]} color="#7d3527" />
         <group ref={smoke} position={[1.32, 3.7, 0]}>
           {Array.from({ length: 5 }, (_, i) => <mesh key={i}><icosahedronGeometry args={[0.2, 1]} /><meshStandardMaterial color="#e6dcea" transparent opacity={0.6} /></mesh>)}
         </group>
@@ -160,7 +160,144 @@ export function DispatchDesk() {
   )
 }
 
-/** Two gold doors that swing open as you arrive, with marigolds and lamps behind them. */
+// the trunk tapers from the face down, then curls to his left, towards the modaks in his left hand
+const TRUNK_PATH = new THREE.CatmullRomCurve3([[0, 0.96, 0.2], [0, 0.84, 0.27], [0.01, 0.71, 0.29], [0.06, 0.6, 0.27], [0.14, 0.55, 0.23], [0.2, 0.59, 0.19]].map(([x, y, z]) => new THREE.Vector3(x, y, z)))
+const TRUNK = Array.from({ length: 16 }, (_, i) => ({ at: TRUNK_PATH.getPoint(i / 15).toArray() as Point, r: 0.072 - (i / 15) * 0.042 }))
+
+// the arched halo behind him, a prabhavali: a maroon panel, a gold rim, and gold flames round the arch
+const ARCH = (() => {
+  const shape = new THREE.Shape()
+  shape.moveTo(-0.62, 0)
+  shape.lineTo(-0.62, 0.9)
+  shape.absarc(0, 0.9, 0.62, Math.PI, 0, true)
+  shape.lineTo(0.62, 0)
+  shape.closePath()
+  return new THREE.ShapeGeometry(shape, 32)
+})()
+const FLAMES = Array.from({ length: 13 }, (_, i) => {
+  const a = Math.PI - (i / 12) * Math.PI
+  return { at: [Math.cos(a) * 0.68, 0.9 + Math.sin(a) * 0.68, 0] as Point, turn: a - Math.PI / 2 }
+})
+
+/**
+ * Ganpati Bappa as a painted murti, the way Mumbai's idols look: glossy painted skin, painted eyes, a jewelled gold
+ * crown, a yellow pitambar and maroon shawl, gold necklaces, armlets and bangles, four hands (axe, noose, blessing,
+ * modaks), seated on a red cushion on a gold throne, with a prabhavali behind and Mooshak at his feet.
+ */
+function Ganpati() {
+  const skin = <meshStandardMaterial color="#f4a27f" roughness={0.3} emissive="#8a3414" emissiveIntensity={0.1} />
+  const gold = <meshStandardMaterial color="#ffc23d" metalness={0.45} roughness={0.28} emissive="#6b4300" emissiveIntensity={0.3} />
+  const silk = <meshStandardMaterial color="#f5b301" roughness={0.35} emissive="#7a4a00" emissiveIntensity={0.18} />
+  const maroon = <meshStandardMaterial color="#8a1028" roughness={0.45} />
+  const ink = <meshBasicMaterial color="#1d1220" />
+  return (
+    <group position={[0, 0.73, -1.28]} scale={0.84}>
+      {/* the throne and its cushion */}
+      <mesh position={[0, 0.08, -0.02]} castShadow><boxGeometry args={[0.96, 0.16, 0.58]} />{gold}</mesh>
+      <mesh position={[0, 0.2, 0]}><boxGeometry args={[0.84, 0.08, 0.5]} /><meshStandardMaterial color="#a3122a" roughness={0.6} /></mesh>
+      {/* the prabhavali */}
+      <group position={[0, 0.16, -0.3]}>
+        <mesh geometry={ARCH}><meshStandardMaterial color="#6e0b1f" roughness={0.5} emissive="#3a0410" emissiveIntensity={0.4} /></mesh>
+        <mesh position={[0, 0.9, 0.01]}><torusGeometry args={[0.62, 0.035, 8, 48, Math.PI]} />{gold}</mesh>
+        {[-0.62, 0.62].map((x) => <mesh key={x} position={[x, 0.45, 0.01]}><boxGeometry args={[0.07, 0.9, 0.05]} />{gold}</mesh>)}
+        {FLAMES.map(({ at, turn }, i) => <mesh key={i} position={at} rotation={[0, 0, turn]}><coneGeometry args={[0.045, 0.13, 8]} />{gold}</mesh>)}
+      </group>
+      {/* seated in yellow silk, a maroon shawl over one shoulder, a gold chain at the waist */}
+      {/* folded legs: two knees and a lap in silk, a maroon border along the hem */}
+      {[-1, 1].map((side) => <mesh key={side} position={[side * 0.2, 0.3, 0.13]} scale={[0.18, 0.1, 0.17]} castShadow><sphereGeometry args={[1, 24, 16]} />{silk}</mesh>)}
+      <mesh position={[0, 0.31, 0.06]} scale={[0.3, 0.11, 0.24]}><sphereGeometry args={[1, 24, 16]} />{silk}</mesh>
+      <mesh position={[0, 0.25, 0.16]} rotation={[Math.PI / 2, 0, 0]} scale={[1.25, 0.7, 1]}><torusGeometry args={[0.26, 0.016, 8, 40, Math.PI]} />{maroon}</mesh>
+      <mesh position={[0, 0.52, 0.03]} castShadow><sphereGeometry args={[0.26, 32, 24]} />{skin}</mesh>
+      <mesh position={[0, 0.45, 0.03]} rotation={[Math.PI / 2, 0, 0]} scale={[1, 1, 0.7]}><torusGeometry args={[0.245, 0.014, 8, 40]} />{gold}</mesh>
+      <mesh position={[0, 0.74, -0.01]} scale={[1.05, 0.9, 0.85]} castShadow><sphereGeometry args={[0.21, 32, 24]} />{skin}</mesh>
+      <mesh position={[-0.02, 0.7, 0.06]} rotation={[0.3, 0.1, 0.75]} scale={[1, 1, 0.55]}><torusGeometry args={[0.22, 0.032, 10, 40, Math.PI * 0.9]} />{maroon}</mesh>
+      {/* necklaces, and a marigold garland down to the belly */}
+      {[0.12, 0.17].map((r, i) => <mesh key={r} position={[0, 0.84 - i * 0.02, 0.1]} rotation={[0.35, 0, Math.PI]}><torusGeometry args={[r, 0.013, 8, 32, Math.PI]} />{gold}</mesh>)}
+      {Array.from({ length: 15 }, (_, i) => {
+        const a = Math.PI + (i / 14) * Math.PI
+        return <mesh key={i} position={[Math.cos(a) * 0.2, 0.86 + Math.sin(a) * 0.3, 0.13 + Math.abs(Math.sin(a)) * 0.13]}><icosahedronGeometry args={[0.04, 1]} /><meshStandardMaterial color={i % 2 ? '#ff8a1f' : '#ffd23f'} roughness={0.85} /></mesh>
+      })}
+      {/* the head: a domed brow, great ears edged in gold, painted eyes and brows, and a sindoor tilak */}
+      <mesh position={[0, 1.0, 0]} scale={[1, 1.05, 0.95]} castShadow><sphereGeometry args={[0.22, 36, 28]} />{skin}</mesh>
+      <mesh position={[0, 1.1, -0.03]}><sphereGeometry args={[0.17, 28, 20]} />{skin}</mesh>
+      {[-1, 1].map((side) => (
+        <group key={side} position={[side * 0.3, 0.98, -0.07]} rotation={[0, side * 0.32, side * 0.08]}>
+          <mesh position={[0, 0, -0.006]} scale={[0.215, 0.245, 0.025]}><sphereGeometry args={[1, 28, 20]} />{gold}</mesh>
+          <mesh scale={[0.2, 0.23, 0.032]} castShadow><sphereGeometry args={[1, 28, 20]} />{skin}</mesh>
+          <mesh position={[side * 0.015, -0.01, 0.012]} scale={[0.14, 0.17, 0.025]}><sphereGeometry args={[1, 24, 16]} /><meshStandardMaterial color="#f7b7a3" roughness={0.35} /></mesh>
+        </group>
+      ))}
+      {[-1, 1].map((side) => (
+        <group key={side} position={[side * 0.078, 1.035, 0.198]} rotation={[0, side * 0.36, side * -0.12]}>
+          <mesh scale={[0.06, 0.024, 0.01]}><sphereGeometry args={[1, 20, 12]} />{ink}</mesh>
+          <mesh position={[0, 0, 0.006]} scale={[0.049, 0.016, 0.008]}><sphereGeometry args={[1, 20, 12]} /><meshBasicMaterial color="#fffaf0" /></mesh>
+          <mesh position={[side * -0.01, 0, 0.012]}><circleGeometry args={[0.013, 16]} />{ink}</mesh>
+          <mesh position={[0, 0.045, 0]} rotation={[0, 0, Math.PI * 0.08 * side]}><torusGeometry args={[0.05, 0.006, 6, 20, Math.PI * 0.8]} />{ink}</mesh>
+        </group>
+      ))}
+      <mesh position={[0, 1.15, 0.19]} rotation={[-0.35, 0, 0]} scale={[0.018, 0.055, 0.01]}><sphereGeometry args={[1, 12, 10]} /><meshStandardMaterial color="#d7192e" roughness={0.3} /></mesh>
+      <mesh position={[0, 1.1, 0.205]}><circleGeometry args={[0.014, 14]} /><meshBasicMaterial color="#ffd23f" /></mesh>
+      {TRUNK.map(({ at, r }, i) => <mesh key={i} position={at} castShadow={i % 3 === 0}><sphereGeometry args={[r, 18, 12]} />{skin}</mesh>)}
+      {/* one whole tusk on his right, the broken one on his left */}
+      <mesh position={[-0.085, 0.86, 0.2]} rotation={[1.25, 0, 0.45]}><coneGeometry args={[0.022, 0.14, 12]} /><meshStandardMaterial color="#fffaf0" roughness={0.3} /></mesh>
+      <mesh position={[0.08, 0.88, 0.2]} rotation={[1.3, 0, -0.4]}><cylinderGeometry args={[0.015, 0.022, 0.04, 10]} /><meshStandardMaterial color="#fffaf0" roughness={0.3} /></mesh>
+      {/* the crown: three gold tiers, a jewelled crest at the front, flares at the sides, a finial on top */}
+      <mesh position={[0, 1.22, -0.02]} castShadow><cylinderGeometry args={[0.165, 0.175, 0.08, 32]} />{gold}</mesh>
+      <mesh position={[0, 1.33, -0.02]} castShadow><cylinderGeometry args={[0.125, 0.16, 0.14, 32]} />{gold}</mesh>
+      <mesh position={[0, 1.46, -0.02]} castShadow><cylinderGeometry args={[0.085, 0.12, 0.12, 32]} />{gold}</mesh>
+      <mesh position={[0, 1.57, -0.02]}><coneGeometry args={[0.07, 0.12, 24]} />{gold}</mesh>
+      <mesh position={[0, 1.65, -0.02]}><sphereGeometry args={[0.035, 16, 12]} />{gold}</mesh>
+      <mesh position={[0, 1.32, 0.12]} rotation={[-0.2, 0, 0]} scale={[1, 1.3, 0.25]}><coneGeometry args={[0.085, 0.24, 4]} />{gold}</mesh>
+      {[-1, 1].map((side) => <mesh key={side} position={[side * 0.17, 1.3, -0.02]} rotation={[0, 0, side * -0.5]} scale={[0.03, 0.09, 0.07]}><sphereGeometry args={[1, 16, 12]} />{gold}</mesh>)}
+      {[['#d7192e', 0, 1.31, 0.165, 0.028], ['#1f9e6b', -0.07, 1.22, 0.16, 0.016], ['#1f9e6b', 0.07, 1.22, 0.16, 0.016], ['#d7192e', -0.12, 1.22, 0.11, 0.014], ['#d7192e', 0.12, 1.22, 0.11, 0.014]].map(([c, x, y, z, r]) => (
+        <mesh key={`${x}${y}`} position={[x as number, y as number, z as number]}><sphereGeometry args={[r as number, 14, 10]} /><meshStandardMaterial color={c as string} roughness={0.12} metalness={0.1} /></mesh>
+      ))}
+      {/* upper hands, raised: an axe in his right, a noose in his left, gold armlets on both arms */}
+      {[-1, 1].map((side) => (
+        <group key={side} position={[side * 0.2, 0.82, -0.08]} rotation={[0, 0, side * -0.7]}>
+          <mesh position={[0, 0.15, 0]} castShadow><capsuleGeometry args={[0.046, 0.22, 6, 12]} />{skin}</mesh>
+          <mesh position={[0, 0.07, 0]} rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[0.05, 0.012, 8, 20]} />{gold}</mesh>
+          <mesh position={[0, 0.3, 0]}><sphereGeometry args={[0.05, 14, 10]} />{skin}</mesh>
+          {side < 0 ? (
+            <group position={[0, 0.36, 0.02]} rotation={[0, 0, 0.7]}>
+              <mesh><cylinderGeometry args={[0.01, 0.01, 0.3, 8]} />{gold}</mesh>
+              <mesh position={[0.04, 0.12, 0]}><boxGeometry args={[0.08, 0.07, 0.012]} />{gold}</mesh>
+            </group>
+          ) : (
+            <mesh position={[0, 0.37, 0.02]} rotation={[0.3, 0, 0]}><torusGeometry args={[0.05, 0.01, 8, 24]} />{gold}</mesh>
+          )}
+        </group>
+      ))}
+      {/* lower right hand raised in blessing, palm to you; lower left holding a gold plate of modaks */}
+      <group position={[-0.25, 0.6, 0.08]}>
+        <mesh position={[0, 0.06, 0.05]} rotation={[0.35, 0, 0.15]} castShadow><capsuleGeometry args={[0.046, 0.18, 6, 12]} />{skin}</mesh>
+        <mesh position={[0, 0.19, 0.11]} rotation={[0, 0, 0.1]} scale={[0.07, 0.085, 0.025]}><sphereGeometry args={[1, 16, 12]} />{skin}</mesh>
+        <mesh position={[0, 0.18, 0.136]}><circleGeometry args={[0.022, 16]} /><meshStandardMaterial color="#d7192e" /></mesh>
+        <mesh position={[0, 0.0, 0.05]} rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[0.05, 0.011, 8, 20]} />{gold}</mesh>
+      </group>
+      <group position={[0.25, 0.52, 0.12]}>
+        <mesh position={[0, 0.03, 0]} rotation={[1.2, 0, -0.2]} castShadow><capsuleGeometry args={[0.046, 0.16, 6, 12]} />{skin}</mesh>
+        <mesh position={[0.02, 0.06, 0.12]}><cylinderGeometry args={[0.1, 0.07, 0.025, 24]} />{gold}</mesh>
+        {[[-0.03, 0], [0.04, 0.02], [0.01, -0.04]].map(([x, z]) => (
+          <group key={x} position={[0.02 + x, 0.1, 0.12 + z]}>
+            <mesh><sphereGeometry args={[0.032, 14, 10]} /><meshStandardMaterial color="#fff3d6" roughness={0.5} /></mesh>
+            <mesh position={[0, 0.035, 0]}><coneGeometry args={[0.022, 0.045, 12]} /><meshStandardMaterial color="#fff3d6" roughness={0.5} /></mesh>
+          </group>
+        ))}
+      </group>
+      {/* Mooshak, on the step below */}
+      <group position={[0.9, -0.28, 0.38]} rotation={[0, -0.5, 0]}>
+        <mesh position={[0, 0.08, 0]} scale={[1, 0.75, 1.4]} castShadow><sphereGeometry args={[0.08, 18, 14]} /><Mat color="#8a8299" /></mesh>
+        <mesh position={[0, 0.11, 0.12]} castShadow><sphereGeometry args={[0.05, 16, 12]} /><Mat color="#8a8299" /></mesh>
+        {[-1, 1].map((side) => <mesh key={side} position={[side * 0.035, 0.16, 0.1]}><sphereGeometry args={[0.022, 10, 8]} /><Mat color="#f6a6a0" /></mesh>)}
+        <mesh position={[0, 0.1, 0.17]}><sphereGeometry args={[0.012, 8, 6]} /><Mat color="#1d1833" /></mesh>
+        <mesh position={[0, 0.05, -0.17]} rotation={[-1.1, 0, 0]}><capsuleGeometry args={[0.008, 0.16, 4, 6]} /><Mat color="#8a8299" /></mesh>
+      </group>
+    </group>
+  )
+}
+
+/** Two gold doors that swing open as you arrive, with Ganpati Bappa, marigolds and lamps behind them. */
 export function TempleGate({ progress, index }: { progress: Progress; index: number }) {
   const outer = useRef<(THREE.Group | null)[]>([])
   const inner = useRef<(THREE.Group | null)[]>([])
@@ -239,7 +376,8 @@ export function TempleGate({ progress, index }: { progress: Progress; index: num
       {[0, 1, 2].map((i) => <Box key={i} at={[0, 0.3 + i * 0.28, -0.9 - i * 0.35]} size={[3.4 - i * 0.5, 0.3, 0.5]} color={i % 2 ? '#c9264f' : '#a81f43'} />)}
       {[-1.2, -0.6, 0, 0.6, 1.2].map((x) => <mesh key={x} position={[x, 0.5, -0.82]} castShadow><cylinderGeometry args={[0.13, 0.07, 0.1, 16]} /><Mat color="#8a4a2b" /></mesh>)}
       <group ref={flames}>{[-1.2, -0.6, 0, 0.6, 1.2].map((x) => <mesh key={x} position={[x, 0.65, -0.82]}><coneGeometry args={[0.05, 0.2, 10]} /><meshBasicMaterial color="#ffe08a" toneMapped={false} /></mesh>)}</group>
-      <mesh position={[0, 1.75, -2.1]}><circleGeometry args={[0.78, 48]} /><meshStandardMaterial color="#ffc93c" emissive="#ff9d2e" emissiveIntensity={0.9} /></mesh>
+      <mesh position={[0, 1.68, -2.1]}><circleGeometry args={[0.78, 48]} /><meshStandardMaterial color="#ffc93c" emissive="#ff9d2e" emissiveIntensity={0.9} /></mesh>
+      <Ganpati />
     </>
   )
 }

@@ -118,3 +118,32 @@ export function useDrawing(...of: Parameters<typeof drawing>) {
 }
 
 export const font = () => getComputedStyle(document.documentElement).getPropertyValue('--display') || 'sans-serif'
+
+/** Prepares every surface and picture before the walk, so nothing has to be made halfway through the walk. */
+export function WarmUp({ onReady }: { onReady: () => void }) {
+  const { gl, scene, camera } = useThree()
+  useEffect(() => {
+    scene.traverse((o) => {
+      const { material } = o as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>
+      if (material?.map) gl.initTexture(material.map)
+    })
+    // one frame with everything in it, drawn while the shutter is still down
+    const hidden: THREE.Object3D[] = []
+    const culled: THREE.Object3D[] = []
+    scene.traverse((o) => {
+      if (!o.visible) { hidden.push(o); o.visible = true }
+      if (o.frustumCulled) { culled.push(o); o.frustumCulled = false }
+    })
+    gl.render(scene, camera)
+    for (const o of hidden) o.visible = false
+    for (const o of culled) o.frustumCulled = true
+    gl.shadowMap.autoUpdate = false
+  }, [gl, scene, camera])
+  // the shutter lifts once the real scene has been on screen for a couple of frames
+  const seen = useRef(0)
+  useFrame(() => { if (++seen.current === 3) onReady() })
+  // shadows are redrawn every other frame, which nobody can see and phones are grateful for
+  const odd = useRef(false)
+  useFrame(() => { if ((odd.current = !odd.current)) gl.shadowMap.needsUpdate = true })
+  return null
+}

@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import type { Card } from './Tap'
+import { openMail } from '../MailDesk'
 
 type Line = { text: string; x: number; y: number; key: number }
 
@@ -49,6 +50,7 @@ export function Pointer() {
       const href = (e as CustomEvent<string>).detail
       show(null)
       if (href.startsWith('/')) router.push(href)
+      else if (href.startsWith('mailto:')) openMail(new URL(href).searchParams.get('subject') ?? '')
       else location.href = href
     }
     // the street moves under a still pointer while scrolling, so the label goes until the pointer moves again

@@ -3,6 +3,7 @@ import { Gabarito } from 'next/font/google'
 import Link from 'next/link'
 import { QuickMenu } from '@/components/QuickMenu'
 import { TopBack } from '@/components/Back'
+import { MailDesk } from '@/components/MailDesk'
 import { EMAIL, GITHUB, LINKEDIN } from '@/lib/projects'
 import './globals.css'
 
@@ -35,6 +36,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             <a href={GITHUB}>GitHub</a>
           </span>
         </footer>
+        <MailDesk />
       </body>
     </html>
   )

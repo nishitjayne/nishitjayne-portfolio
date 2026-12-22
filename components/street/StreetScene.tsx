@@ -1,9 +1,9 @@
 'use client'
-import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
-import { useFrame, useThree } from '@react-three/fiber'
+import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
+import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { EMAIL, projects } from '@/lib/projects'
-import Stage, { Rail, beside, clamp, font, lerp, smoothstep, useDrawing, type Progress, type SceneProps, type Stop } from './Stage'
+import Stage, { Rail, WarmUp, beside, clamp, font, lerp, smoothstep, useDrawing, type Progress, type SceneProps, type Stop } from './Stage'
 import { DispatchDesk, Box, CrookedHouse, EmptyPlot, MapleTree, Mat, ROUNDED_BAG as BAG, RobotPost, TempleGate } from './Interiors'
 import { Cat, ChaiCart, Kite, Lamps, Plant, Stars, WaterTank } from './Outdoors'
 import { Air, Awning, Balcony, Cooler, Ground, Wall, Window } from './Facade'
@@ -358,35 +358,6 @@ function Lane() {
   return <instancedMesh ref={dashes} args={[undefined, undefined, 28]} frustumCulled={false}><planeGeometry args={[1.7, 0.12]} /><meshBasicMaterial color="#f5dcb8" /></instancedMesh>
 }
 
-/** Prepares every surface and picture before the walk, so nothing has to be made halfway down the street. */
-function WarmUp({ onReady }: { onReady: () => void }) {
-  const { gl, scene, camera } = useThree()
-  useEffect(() => {
-    scene.traverse((o) => {
-      const { material } = o as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>
-      if (material?.map) gl.initTexture(material.map)
-    })
-    // one frame with the whole street in it, drawn while the page is still fading in
-    const hidden: THREE.Object3D[] = []
-    const culled: THREE.Object3D[] = []
-    scene.traverse((o) => {
-      if (!o.visible) { hidden.push(o); o.visible = true }
-      if (o.frustumCulled) { culled.push(o); o.frustumCulled = false }
-    })
-    gl.render(scene, camera)
-    for (const o of hidden) o.visible = false
-    for (const o of culled) o.frustumCulled = true
-    gl.shadowMap.autoUpdate = false
-  }, [gl, scene, camera])
-  // the picture lifts once the real street has been on screen for a couple of frames
-  const seen = useRef(0)
-  useFrame(() => { if (++seen.current === 3) onReady() })
-  // shadows are redrawn every other frame, which nobody can see and phones are grateful for
-  const odd = useRef(false)
-  useFrame(() => { if ((odd.current = !odd.current)) gl.shadowMap.needsUpdate = true })
-  return null
-}
-
 const CHAI = ['One cutting chai. Sugar is not optional.', 'Chai is on me if we work together.', 'Your third chai. Nobody is counting. Except me.']
 let poured = 0
 
@@ -438,7 +409,7 @@ function Scene({ progress, still, onReady }: SceneProps) {
       <Towers x={GAP * END} progress={progress} />
       {!still && <Fireworks x={GAP * END} progress={progress} />}
       <MarketFront x={GAP * MALL} progress={progress} open={(p) => openness(p, MALL)} />
-      <Tap at={[GAP * END, 0, 0]} hint="Claim the plot" go={`mailto:${EMAIL}`} grow={1.02}><EmptyPlot x={0} /></Tap>
+      <Tap at={[GAP * END, 0, 0]} hint="Claim the plot" go={`mailto:${EMAIL}?subject=${encodeURIComponent('Claiming the plot')}`} grow={1.02}><EmptyPlot x={0} /></Tap>
       <Tap at={[GAP * 3.5 - 0.06, 0.2, 0.72]} hint="Cutting chai" say={() => CHAI[(poured++) % CHAI.length]} grow={1.08}><ChaiCart at={[0, 0, 0]} /></Tap>
       {/* outside the market, a little left of the lamp post so it never stands in front of the name */}
       <VadaPavCart at={[GAP * 7.5 - 0.6, 0.213, 1.12]} turn={-0.1} scale={0.66} />

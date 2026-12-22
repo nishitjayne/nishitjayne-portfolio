@@ -9,7 +9,8 @@ export function Shutter({ up, slow, sign, what }: { up: boolean; slow: boolean; 
       <span className="bulbs" aria-hidden>{[0, 1, 2, 3, 4, 5].map((i) => <i key={i} />)}</span>
       <p className="note">Gone for chai.<br />Back in a second.</p>
       <p className="opening">{slow ? 'Slow connection, nearly open' : `Opening ${what}`}</p>
-      <span className="lock" aria-hidden />
+      {/* a padlock through the hasp at the foot of the shutter, the way every shop is shut for the night */}
+      <span className="hasp" aria-hidden><span className="lock"><i /></span></span>
     </div>
   )
 }

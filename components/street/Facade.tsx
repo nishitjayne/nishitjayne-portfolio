@@ -61,7 +61,11 @@ const pane = (kind: 'bright' | 'dim' | 'reader' | 'plant') => paint(`pane-${kind
   g.fillStyle = lit
   g.fillRect(0, 0, 192, 256)
   g.fillStyle = kind === 'dim' ? 'rgba(130,118,170,0.35)' : 'rgba(214,92,74,0.75)'
-  for (const x of [0, 148]) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x + 44, 0); g.quadraticCurveTo(x ? x + 6 : 46, 130, x ? x + 44 : 22, 256); g.lineTo(x ? x + 44 : 0, 256); if (x) g.lineTo(x + 18, 256); g.fill() }
+  // two curtains, the right one an exact mirror of the left, so every window hangs straight
+  for (const flip of [false, true]) {
+    const x = (v: number) => (flip ? 192 - v : v)
+    g.beginPath(); g.moveTo(x(0), 0); g.lineTo(x(44), 0); g.quadraticCurveTo(x(46), 130, x(22), 256); g.lineTo(x(0), 256); g.fill()
+  }
   g.fillStyle = '#5a3444'
   if (kind === 'reader') { g.beginPath(); g.arc(100, 138, 25, 0, 7); g.fill(); g.beginPath(); g.roundRect(64, 166, 74, 100, 26); g.fill(); g.beginPath(); g.arc(120, 124, 12, 0, 7); g.fill() }
   if (kind === 'plant') { g.fillRect(80, 204, 42, 52); for (const [x, y, r] of [[78, 178, 22], [122, 172, 24], [100, 152, 26]]) { g.beginPath(); g.arc(x, y, r, 0, 7); g.fill() } }

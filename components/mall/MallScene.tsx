@@ -4,7 +4,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { stalls } from '@/lib/projects'
-import Stage, { beside, clamp, damp, smoothstep, useDrawing, type Progress, type SceneProps } from '../street/Stage'
+import Stage, { WarmUp, beside, clamp, damp, smoothstep, useDrawing, type Progress, type SceneProps } from '../street/Stage'
 import { StallCart } from '../street/Stalls'
 import { Plant } from '../street/Outdoors'
 import { Tap } from '../street/Tap'
@@ -240,14 +240,14 @@ function Garlands() {
     spots.forEach((s, i) => bulbs.current?.setMatrixAt(i, m.makeTranslation(s.x, s.y, s.z)))
     if (bulbs.current) bulbs.current.instanceMatrix.needsUpdate = true
   }, [spots])
+  const said = useRef(0)
   const lines = ['That lamp has been on since the market opened.', 'Nobody knows who changes the bulb.', 'It is brighter than it looks from down there.']
-  let said = 0
   return (
     <>
       <mesh geometry={wires}><meshBasicMaterial color="#2a2440" /></mesh>
       <instancedMesh ref={bulbs} args={[undefined, undefined, spots.length]} frustumCulled={false}><sphereGeometry args={[0.07, 10, 8]} /><meshBasicMaterial color="#ffe2a3" toneMapped={false} /></instancedMesh>
       <points geometry={haloSpots} frustumCulled={false}><pointsMaterial map={halo} size={0.7} transparent depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} /></points>
-      <Tap at={[0, 8.9, 0]} hint="The big lamp" say={() => lines[(said++) % lines.length]} grow={1.12}>
+      <Tap at={[0, 8.9, 0]} hint="The big lamp" say={() => lines[said.current++ % lines.length]} grow={1.12}>
         <mesh><sphereGeometry args={[0.42, 28, 18]} /><meshBasicMaterial color="#ffe9b8" toneMapped={false} /></mesh>
         <mesh position={[0, 0.5, 0]}><cylinderGeometry args={[0.05, 0.05, 0.6, 8]} /><meshStandardMaterial color="#2a2440" /></mesh>
       </Tap>
@@ -276,31 +276,6 @@ function Stalls() {
   )
 }
 
-/** Prepares every surface before the walk, so nothing has to be made halfway round the ring, then hands over. */
-function Ready({ onReady }: { onReady: () => void }) {
-  const { gl, scene, camera } = useThree()
-  useLayoutEffect(() => {
-    scene.traverse((o) => {
-      const { material } = o as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>
-      if (material?.map) gl.initTexture(material.map)
-    })
-    // one frame with everything in it, the stalls behind the camera included
-    const culled: THREE.Object3D[] = []
-    scene.traverse((o) => { if (o.frustumCulled) { culled.push(o); o.frustumCulled = false } })
-    gl.render(scene, camera)
-    for (const o of culled) o.frustumCulled = true
-    gl.shadowMap.autoUpdate = false
-  }, [gl, scene, camera])
-  const seen = useRef(0)
-  const odd = useRef(false)
-  useFrame(() => {
-    if (++seen.current === 3) onReady()
-    // shadows are redrawn every other frame, which nobody can see and phones are grateful for
-    if ((odd.current = !odd.current)) gl.shadowMap.needsUpdate = true
-  })
-  return null
-}
-
 function Scene({ progress, still, onReady }: SceneProps) {
   const detail = innerWidth < 800 ? 1024 : 2048
   return (
@@ -313,7 +288,7 @@ function Scene({ progress, still, onReady }: SceneProps) {
       <Hall />
       <Garlands />
       <Stalls />
-      <Ready onReady={onReady} />
+      <WarmUp onReady={onReady} />
     </>
   )
 }
