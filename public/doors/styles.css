@@ -256,7 +256,6 @@ body.is-open .pushp-btn{opacity:1;pointer-events:auto}
 /* toran */
 .toran{position:absolute;top:0;left:-2%;width:104%;height:clamp(92px,14vw,150px);z-index:3;pointer-events:none}
 .toran-flower{transform-origin:center top;animation:toranSway 4.4s ease-in-out infinite}
-.toran-string{stroke:#3F6B2B;stroke-width:2.4;opacity:.85}
 @keyframes toranSway{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg)}}
 
 /* shrine — sits in normal flow above the copy */
@@ -384,13 +383,6 @@ body.is-open .reveal-h{
    ═══════════════════════════════════════════════════════════ */
 .sec{position:relative;padding:var(--sec-pad) 0;background:var(--paper);overflow:hidden}
 .sec--invite{padding-top:clamp(30px,6vw,64px)}
-.sec--family{background:
-  radial-gradient(760px 460px at 22% 4%, rgba(120,70,168,.09), transparent 56%),
-  radial-gradient(900px 540px at 88% 88%, rgba(242,163,60,.3), transparent 62%),
-  linear-gradient(178deg,#FCF4E2,#F4E4C0)}
-
-.sec-top-lotus{position:absolute;top:0;left:50%;transform:translate(-50%,-46%);width:clamp(88px,16vw,140px);z-index:3;color:var(--gold-mid);opacity:.85}
-.sec-top-lotus svg{width:100%;height:auto;filter:drop-shadow(0 4px 8px rgba(122,74,18,.2))}
 
 .eyebrow{
   margin:0 0 .55rem;text-align:center;font-family:var(--font-dev);font-weight:500;
