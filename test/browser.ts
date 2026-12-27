@@ -163,7 +163,7 @@ async function press(path: string, size: readonly number[]) {
         if (met.includes(`${i} ${label}`)) return null
         const r = stage.box(thing.hit, stage.now.camera)
         for (const fy of [0.5, 0.3, 0.7, 0.12, 0.88]) for (const fx of [0.5, 0.3, 0.7, 0.12, 0.88]) {
-          const [x, y] = [r.x + r.w * fx, r.y + r.h * fy]
+          const [x, y] = [r.x + r.w * fx, r.y + r.h * fy].map(Math.floor) // the browser cuts a click to whole dots: aim at those, or something small and far is missed
           if (x < 6 || y < 6 || x > innerWidth - 6 || y > innerHeight - 6 || document.elementFromPoint(x, y) !== canvas || stage.find({ offsetX: x, offsetY: y }) !== thing) continue
           const at = { clientX: x, clientY: y, bubbles: true, pointerType: 'mouse' }
           canvas.dispatchEvent(new PointerEvent('pointermove', at))
@@ -289,18 +289,46 @@ test('the front screen of the ride is the real website: it scrolls along, and wh
   }))
 })
 
-test('no website loads while the ride is moving, for that makes it stutter', async () => {
+test('whoever scrolls on without stopping sees the real websites, from top to end, and none loads while the ride turns', async () => {
   const page = await visit('/websites', laptop)
-  const loads = await page.do(async () => {
-    let n = 0
-    new MutationObserver((all) => all.forEach((m) => m.addedNodes.forEach((e) => { if (e.nodeName === 'IFRAME') n++ }))).observe(document.querySelector('.live-pane')!, { childList: true })
-    const [from, to] = ['spacegrow', 'maplenest'].map((id) => document.getElementById(id)!.offsetTop)
+  await wait(1000)
+  const seen = await page.do(async () => {
+    const pane = document.querySelector('.live-pane')!
+    const seen: Record<string, { all: number; live: number; from: number; to: number }> = {}
+    let late = 0
+    new MutationObserver((all) => all.forEach((m) => m.addedNodes.forEach((e) => { if (e.nodeName === 'IFRAME' && pane.hasAttribute('data-off')) late++ }))).observe(pane, { childList: true })
+    addEventListener('message', (e) => {
+      const frame = [...pane.querySelectorAll('iframe')].find((f) => f.contentWindow === e.source)
+      const one = seen[frame?.dataset.slug ?? '']
+      if (one && typeof e.data === 'number' && 'front' in frame!.dataset) Object.assign(one, { from: Math.min(one.from, e.data), to: Math.max(one.to, e.data) })
+    })
+    const stops = [...document.querySelectorAll<HTMLElement>('.stop')].map((e) => ({ slug: e.id, top: e.offsetTop }))
+    const end = stops[3].top
     const start = performance.now()
-    await new Promise<void>((done) => { const step = (now: number) => { const k = Math.min(1, (now - start) / 9000); scrollTo({ top: from + (to - from) * k, behavior: 'instant' }); if (k < 1) requestAnimationFrame(step); else done() }; requestAnimationFrame(step) })
-    return n
+    await new Promise<void>((done) => {
+      const step = (now: number) => {
+        const y = ((now - start) / 1000) * innerHeight * 1.5 // one and a half windows a second
+        scrollTo({ top: Math.min(y, end), behavior: 'instant' })
+        const here = stops.findLast((p) => p.top <= y)
+        const next = stops[stops.indexOf(here!) + 1]
+        if (here && next && y < next.top - innerHeight * 0.6) {
+          const one = (seen[here.slug] ??= { all: 0, live: 0, from: 1e9, to: 0 })
+          one.all++
+          if (pane.matches('[data-here]:not([data-off])') && pane.querySelector<HTMLElement>('[data-front]')?.dataset.slug === here.slug) one.live++
+        }
+        if (y < end) requestAnimationFrame(step); else done()
+      }
+      requestAnimationFrame(step)
+    })
+    return { ...seen, late } as any
   })
-  assert.equal(loads, 0)
-  await page.until(() => document.querySelector('.live-pane[data-here] [data-front][data-slug=maplenest]'), 'the one it stops at never came')
+  assert.equal(seen.late, 0, 'a website loads while the ride turns, and that makes it stutter')
+  for (const slug of ['spacegrow', 'kali-house', 'dhuan']) {
+    const { all, live, from, to } = seen[slug]
+    assert.ok(live / all > 0.8, `${slug} is real for ${Math.round((live / all) * 100)}% of the time, and a picture for the rest`)
+    assert.ok(from < 200 && to > 7900, `${slug} is shown from ${from} to ${to}, and not from its top to its end`)
+  }
+  assert.deepEqual(page.wrong(), [])
   await page.close()
 })
 

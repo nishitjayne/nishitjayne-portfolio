@@ -33,6 +33,8 @@ export type Scenery = {
   before?: (gl: WebGLRenderer) => void
   /** nothing moves for now, and something on the page needs the computer more */
   rest?: () => boolean
+  /** the camera stands still, and something on the page needs most of the computer: fewer pictures will do */
+  easy?: () => boolean
   /** the visitor is back: everything where it belongs */
   wake?: () => void
 }
@@ -48,6 +50,7 @@ export class Stage {
   private now?: Scenery
   private raf = 0
   private last = 0
+  private drawn = 0
   private time = 0
   private mouse = new Vector2()
   private soft = new Vector2()
@@ -167,6 +170,8 @@ export class Stage {
     this.soft.lerp(this.mouse, 1 - Math.exp(-dt * 3))
     air.time.value = this.time
     set.frame({ dt, time: this.time, walk, mouse: this.soft })
+    if (set.easy?.() && at - this.drawn < 40) return
+    this.drawn = at
     set.camera.updateMatrixWorld()
     set.before?.(this.gl)
     this.gl.info.reset()

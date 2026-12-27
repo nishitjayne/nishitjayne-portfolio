@@ -6,13 +6,16 @@ type Site = { slug: string; name: string; href?: string }
 
 /**
  * The real websites on the merry-go-round. The one in front runs inside its screen and scrolls along with the ride: each
- * site listens for that (a line in its index.html) and answers when it is ready. Until then the film of it is seen.
- * Stepping in hands it to the visitor, to scroll and to press. The next one loads meanwhile, where there is room for it.
+ * site listens for that (a line in its index.html) and answers when it is ready. Until then a still picture of it is seen.
+ * The next one loads while the visitor is still busy with this one, so it is there when it comes round. Stepping in hands
+ * the website to the visitor, to scroll and to press. Our own page (Golden Doors) is shut off from this address, so the
+ * browser gives it a thread of its own like the others; sharing one made the ride stutter.
  */
 export function Live({ sites }: { sites: Site[] }) {
   const box = useRef<HTMLDialogElement>(null)
   const pane = useRef<HTMLDivElement>(null)
-  const [seat, setSeat] = useState(-1)
+  const [seat, setSeat] = useState(-2) // -1: the ride is on show, and the first website may load
+  const [half, setHalf] = useState(-1)
   const [inside, setInside] = useState(false)
   const [ready, setReady] = useState<Record<string, true>>({})
   const front = sites[seat]
@@ -20,6 +23,7 @@ export function Live({ sites }: { sites: Site[] }) {
   useEffect(() => {
     ride.pane = pane.current
     ride.turn = (to) => { setSeat(to); setReady((was) => { const keep = [to, to + 1].map((i) => sites[i]?.slug); return Object.fromEntries(Object.entries(was).filter(([slug]) => keep.includes(slug))) }) }
+    ride.half = setHalf
     ride.step = () => {
       const el = box.current!
       const last = sites.findLastIndex((s) => document.getElementById(s.slug)!.offsetTop <= scrollY + innerHeight * 0.6)
@@ -36,7 +40,7 @@ export function Live({ sites }: { sites: Site[] }) {
       setTimeout(() => setReady((was) => ({ ...was, [from.dataset.slug!]: true })), 350) // it has drawn itself at the right height by then
     }
     addEventListener('message', heard)
-    return () => { removeEventListener('message', heard); Object.assign(ride, { pane: null, seat: -1, inside: false, turn: () => {}, step: () => {} }) }
+    return () => { removeEventListener('message', heard); Object.assign(ride, { pane: null, seat: -1, inside: false, turn: () => {}, half: () => {}, step: () => {} }) }
   }, [sites])
 
   /** Out again. The box stays, so the website does not have to load a second time. */
@@ -49,7 +53,9 @@ export function Live({ sites }: { sites: Site[] }) {
   }
   const roomy = typeof window !== 'undefined' && innerWidth > 900 && !(navigator as { connection?: { saveData?: boolean } }).connection?.saveData
   const there = front && ready[front.slug]
-  const loaded = [seat, ...(roomy && there && !inside ? [seat + 1] : [])].map((i) => sites[i]).filter((s) => s?.href)
+  // a phone has room for two of them only for a while
+  const ahead = roomy ? seat === -1 || there : half === seat
+  const loaded = [seat, ...(ahead && !inside ? [seat + 1] : [])].map((i) => sites[i]).filter((s) => s?.href)
   return (
     <dialog ref={box} className="live" open data-inside={inside || undefined} aria-label={front ? `${front.name}, the real website` : 'The real website'} aria-hidden={!inside} inert={!inside} onCancel={(e) => { e.preventDefault(); out() }} onClose={() => { if (!box.current!.open) out() }} onClick={(e) => { if (e.target === box.current) out() }}>
       {inside && front && (
@@ -60,7 +66,7 @@ export function Live({ sites }: { sites: Site[] }) {
         </div>
       )}
       <div ref={pane} className="live-pane" data-here={there || inside ? '' : undefined}>
-        {loaded.map((s) => <iframe key={s.slug} src={s.href} title={`${s.name}, the real website`} data-slug={s.slug} data-front={s === front ? '' : undefined} sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox" allow="fullscreen" />)}
+        {loaded.map((s) => <iframe key={s.slug} src={s.href} title={`${s.name}, the real website`} data-slug={s.slug} data-front={s === front ? '' : undefined} sandbox={`allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox${s.href!.startsWith('/') ? '' : ' allow-same-origin'}`} allow="fullscreen" />)}
       </div>
     </dialog>
   )

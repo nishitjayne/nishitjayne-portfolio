@@ -128,9 +128,9 @@ export const sites: Project[] = [
     line: 'A concept for house hunting in Canada. It starts with the street, not the kitchen.',
     problem: 'Property sites show you kitchens. This one shows you the neighbourhood first. It is a concept set in Canada, with sample listings.',
     built: [
-      '56 sample listings across 7 provinces, with search and filters.',
+      '56 sample homes across 7 provinces. Change the search and they glide to their new places.',
       'A mortgage calculator that follows Canadian lending rules.',
-      'Scrolling walks you through a house, room by room, without an animation library.',
+      'Scrolling walks you through a house: each door opens a crack, then you step into the next room. No animation library.',
     ],
     tricky: 'A picture link that works can still show the wrong thing. One early batch had a tropical beach labelled Halifax, so every house photo is now checked by eye.',
     stack: 'React, Tailwind CSS, Vite',

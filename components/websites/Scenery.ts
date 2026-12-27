@@ -154,7 +154,7 @@ const make: Make = async (go) => {
   const base = { w: 1, h: 1 }
   // where a screen stands in the window: under the bar, over the line of names, up to the right edge of the page
   const place = { x: 0, y: 0, d: 8 }
-  let [inside, seat, calmFor, tallness, sent, was] = [0, -1, 0, 900, -1, 0]
+  let [inside, seat, calmFor, tallness, sent, was] = [0, -2, 0, 900, -1, 0]
   const ink = new Color()
   /** How far the camera is from a screen that takes up `px` dots of the window's height. */
   const distance = (px: number, high: number) => (high * base.h) / px / 2 / Math.tan((camera.fov * Math.PI) / 360)
@@ -175,6 +175,8 @@ const make: Make = async (go) => {
   const [eye, look] = [new Vector3(), new Vector3()]
   let idle = 0
   let rested = false
+  let sway = 1
+  let easy = false
   return {
     scene,
     camera,
@@ -203,6 +205,7 @@ const make: Make = async (go) => {
       resize(w, h)
     },
     rest: () => rested && talk.inside,
+    easy: () => easy,
     frame({ walk, time, dt, mouse }) {
       const s = walk * LENGTH
       const [near, away] = [arrive(s), leave(s)]
@@ -216,12 +219,12 @@ const make: Make = async (go) => {
       air.lift.value.z = 0
 
       front = turned(s)
-      // which website is in front, once the visitor has stopped there: loading one while the ride moves makes it stutter
+      // which website is in front, once the ride has stopped turning: loading one while it turns makes it stutter. Whoever only flies past, on the way to another one, loads nothing
       const near1 = Math.round(front)
       const still = far < 0.35 && Math.abs(front - near1) < 0.012
-      calmFor = still && (!dt || Math.abs(s - was) <= dt * 0.04) ? calmFor + (dt || 1) : 0
+      calmFor = still && (!dt || Math.abs(s - was) <= dt * 2.5) ? calmFor + (dt || 1) : 0
       was = s
-      const now = calmFor > 0.22 ? near1 : far > 0.9 ? -1 : seat
+      const now = calmFor > 0.08 ? near1 : near < 0.1 && dt ? -1 : seat
       if (now !== seat) { seat = now; sent = -1; talk.turn(seat) }
       const goal = talk.inside && still ? 1 : 0
       inside = !dt || Math.abs(goal - inside) < 0.0015 ? goal : inside + (goal - inside) * (1 - Math.exp(-dt * 6.5))
@@ -244,7 +247,12 @@ const make: Make = async (go) => {
       // inside, the screen fills the window below the bar
       const full = Math.min(base.h - 64 - (wide ? 20 : 8), ((base.w - (wide ? 40 : 0)) * h) / w)
       const d = mix(place.d, distance(full, h), inside)
-      const free = 1 - inside
+      // the camera stands still in front of a real website, which is then the only thing that has to run smoothly
+      const real = seat >= 0 && still && !!talk.pane?.hasAttribute('data-here')
+      sway += ((real ? 0 : 1) - sway) * (1 - Math.exp(-dt * 5))
+      if (sway < 0.004) sway = 0
+      easy = real && !sway && (inside === 0 || inside === 1)
+      const free = (1 - inside) * sway
       eye.set(mouse.x * 0.5 * free, y + mouse.y * 0.18 * free, FAR + d + pull * 2.3)
       look.set(0, y, 0)
       eye.lerp(new Vector3(mouse.x * 1.2, wide ? 3.1 : 3.4, wide ? 27 : 29), far)
@@ -261,6 +269,7 @@ const make: Make = async (go) => {
         if (on) {
           lay(pane, seat)
           talk.at = read(seat, s)
+          if (talk.at > 0.5) talk.half(seat)
           if (talk.inside) sent = -1 // its own scrolling counts in there; back outside it follows the ride again
           else if (talk.at !== sent) { sent = talk.at; pane.querySelector<HTMLIFrameElement>('iframe[data-front]')?.contentWindow?.postMessage({ ride: sent }, '*') }
         }

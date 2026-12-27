@@ -1,6 +1,6 @@
 /** What the ride (Scenery.ts) and the page (Live.tsx) tell each other. */
 export const ride = {
-  /** which website faces the visitor and has come to rest; -1 while it turns */
+  /** which website faces the visitor; -1 before the first one does */
   seat: -1,
   /** the visitor walked into the screen */
   inside: false,
@@ -9,6 +9,8 @@ export const ride = {
   /** how far down the front website is, 0 to 1 */
   at: 0,
   turn: (_seat: number) => {},
+  /** the visitor is halfway down this one */
+  half: (_seat: number) => {},
   step: () => {},
 }
 
