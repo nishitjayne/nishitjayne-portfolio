@@ -1,0 +1,300 @@
+/**
+ * The look of every set. One small family of shaders draws all of it, so there is little for the graphics card to
+ * prepare: surfaces show light that was worked out beforehand (scripts/bake.ts), and moving things get a simple
+ * version of the same light. The far end of the street fades into exactly the sky behind it.
+ */
+import { Color, DataTexture, DoubleSide, FrontSide, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, ShaderMaterial, Vector3, type Texture } from 'three'
+import { random, type Point } from './kit.ts'
+import { LAMP_MAX, SKY_MAX } from './light.ts'
+
+/** Soft noise that repeats without a seam: fine grain in red, broad patches in green, long streaks in blue. */
+function grain() {
+  const n = 256
+  const rnd = random(77)
+  const layer = (across: number, down: number) => {
+    const dots = Array.from({ length: across * down }, rnd)
+    const ease = (t: number) => t * t * (3 - 2 * t)
+    return (x: number, y: number) => {
+      const [u, v] = [(x / n) * across, (y / n) * down]
+      const [i, j] = [Math.floor(u), Math.floor(v)]
+      const [s, t] = [ease(u - i), ease(v - j)]
+      const at = (a: number, b: number) => dots[(b % down) * across + (a % across)]
+      return (at(i, j) * (1 - s) + at(i + 1, j) * s) * (1 - t) + (at(i, j + 1) * (1 - s) + at(i + 1, j + 1) * s) * t
+    }
+  }
+  const [fine, finer, finest, broad, broader, long, longer] = [layer(32, 32), layer(64, 64), layer(128, 128), layer(8, 8), layer(16, 16), layer(64, 4), layer(128, 8)]
+  const data = new Uint8Array(n * n * 4)
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    data.set([
+      255 * (fine(x, y) * 0.4 + finer(x, y) * 0.35 + finest(x, y) * 0.25),
+      255 * (broad(x, y) * 0.62 + broader(x, y) * 0.28 + finer(x, y) * 0.1),
+      255 * (long(x, y) * 0.6 + longer(x, y) * 0.4), 255], (y * n + x) * 4)
+  }
+  const t = new DataTexture(data, n, n)
+  t.wrapS = t.wrapT = RepeatWrapping
+  t.minFilter = LinearMipmapLinearFilter
+  t.magFilter = LinearFilter
+  t.generateMipmaps = true
+  t.anisotropy = 4
+  t.needsUpdate = true
+  return t
+}
+
+/** What every surface needs to know about the evening. The set on show keeps it up to date. */
+export const air = {
+  grain: { value: null as unknown as Texture },
+  time: { value: 0 },
+  day: { value: 0 }, // 1 when the sun is up; only the street has days
+  rain: { value: 0 },
+  late: { value: 0 }, // 0 just after sunset, 1 at night
+  indoors: { value: 0 }, // 1 in the halls, where there is no sky to fade into
+  sky: { value: new Color() }, // the light the open sky gives
+  hall: { value: new Color('#0c1424') }, // what the halls fade into
+  who: { value: 0 }, // where the visitor stands: the lamps there burn brightest
+  dim: { value: 1 }, // how much of their light the lamps further off keep
+  lift: { value: new Vector3(0, 0, 0) }, // the building the mouse is on, from x to x, and how much brighter it is
+  near: { value: 0.0075 }, // how quickly things fade with distance
+}
+export const wake = () => { air.grain.value ??= grain() }
+
+/** The sky in any direction, in light rather than paint. Used by the sky itself, the haze and the wet road. */
+export const SKY = /* glsl */ `
+  uniform float late;
+  vec3 skyAt(vec3 d) {
+    float h = max(d.y, 0.);
+    vec2 way = normalize(d.xz + 1e-5);
+    float west = pow(max(dot(way, normalize(vec2(-1.1, -1.))), 0.), 3.);
+    vec3 low = mix(vec3(.125, .165, .33), vec3(.026, .044, .10), late);
+    vec3 mid = mix(vec3(.042, .092, .25), vec3(.009, .020, .062), late);
+    vec3 top = mix(vec3(.009, .026, .098), vec3(.0025, .006, .023), late);
+    vec3 c = mix(low, mid, smoothstep(0., .22, h));
+    c = mix(c, top, smoothstep(.14, .72, h));
+    vec3 glow = mix(vec3(1.25, .46, .17), vec3(.13, .075, .07), late) * (1. - .8 * day);
+    c = mix(c, mix(mix(vec3(.50, .70, .92), vec3(.20, .46, .92), smoothstep(0., .3, h)), vec3(.075, .21, .56), smoothstep(.18, .8, h)), day);
+    return c + glow * (exp(-h * 15.) * (.10 + .9 * west) + .12 * exp(-h * 4.5) * west);
+  }
+`
+
+const HEAD = /* glsl */ `
+  uniform sampler2D grain;
+  uniform float time;
+  uniform float day;
+  uniform float rain;
+  uniform float indoors;
+  uniform vec3 sky;
+  uniform vec3 hall;
+  uniform float near;
+  uniform float who;
+  uniform float dim;
+  uniform vec3 lift;
+  float spot(float x) {
+    float d = (x - who) / 8.;
+    return (1. - .72 * day) * mix(dim, 1., exp(-d * d)) * (1. + lift.z * step(lift.x, x) * step(x, lift.y));
+  }
+  ${SKY}
+  /** Fades far things into the air behind them. */
+  vec3 air(vec3 c, vec3 at) {
+    vec3 d = at - cameraPosition;
+    float far = length(d);
+    vec3 behind = mix(skyAt(normalize(vec3(d.x, max(d.y, 0.) * .6 + far * .05, d.z))), hall, indoors);
+    return mix(behind, c, exp(-pow(far * near, 1.7)));
+  }
+`
+
+/** The last step for everything that reaches the screen: darker corners, a breath of film grain, then the film curve. */
+export const FINISH = /* glsl */ `
+  #ifdef TONE_MAPPING
+    gl_FragColor.rgb *= 1. + (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) * .05;
+  #endif
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+`
+
+const VERTEX = /* glsl */ `
+  attribute vec4 tint;
+  attribute vec4 light;
+  #ifdef BONES
+    attribute vec4 bone;
+    attribute vec4 hold;
+    uniform mat4 bones[BONES];
+    varying float vLayer;
+    varying vec3 vOwn;
+  #endif
+  uniform float time;
+  varying vec3 vAt;
+  varying vec3 vFace;
+  varying vec3 vTint;
+  varying vec3 vLamp;
+  varying float vSky;
+  varying float vKind;
+  varying vec2 vUv;
+  void main() {
+    vec4 at = vec4(position, 1.);
+    vec3 face = normal;
+    #ifdef BONES
+      mat4 held = bones[int(bone.x)] * hold.x + bones[int(bone.y)] * hold.y + bones[int(bone.z)] * hold.z + bones[int(bone.w)] * hold.w;
+      // the same skin again and again, each time a little further out; the hairs lie towards the tail
+      vLayer = float(gl_InstanceID) / LAYERS;
+      vOwn = position;
+      at = held * vec4(position + normalize(normal + vec3(-.8, -.45, 0.) * vLayer) * uv.x * vLayer, 1.);
+      face = mat3(held) * face;
+    #endif
+    #ifdef USE_INSTANCING
+      at = instanceMatrix * at;
+      face = mat3(instanceMatrix) * face;
+    #endif
+    at = modelMatrix * at;
+    vFace = normalize(mat3(modelMatrix) * face);
+    vUv = uv;
+    vKind = 0.;
+    vTint = vec3(1.);
+    #ifdef TINTED
+      vTint = pow(tint.rgb, vec3(2.2));
+      vKind = tint.a * 255.;
+      #ifdef BONES
+        if (vKind > 9.5) vTint = tint.rgb;
+      #endif
+      // leaves stir, the higher the more
+      if (vKind > 6.5 && vKind < 9.5) at.xyz += vec3(sin(time * 1.3 + at.x * 1.1 + at.y * 2.), sin(time * 1.7 + at.x * 2.3) * .6, sin(time * 1.1 + at.z * 1.7)) * .022 * smoothstep(1., 4., at.y);
+    #endif
+    #ifdef USE_INSTANCING_COLOR
+      vTint *= instanceColor;
+    #endif
+    #ifdef BAKED
+      vLamp = light.rgb * light.rgb * ${LAMP_MAX.toFixed(1)};
+      vSky = light.a * light.a * ${SKY_MAX.toFixed(1)};
+    #endif
+    vAt = at.xyz;
+    gl_Position = projectionMatrix * viewMatrix * at;
+  }
+`
+
+const FRAGMENT = /* glsl */ `
+  uniform float power;
+  uniform float glow;
+  uniform float fade;
+  uniform vec3 keyAt[2];
+  uniform vec3 keyInk[2];
+  #ifdef PICTURE
+    uniform sampler2D picture;
+    uniform vec4 crop;
+  #endif
+  varying vec3 vAt;
+  varying vec3 vFace;
+  varying vec3 vTint;
+  varying vec3 vLamp;
+  varying float vSky;
+  varying float vKind;
+  varying vec2 vUv;
+  #ifdef BONES
+    uniform vec3 coat[3];
+    varying float vLayer;
+    varying vec3 vOwn;
+  #endif
+  #ifndef FUR_WET
+    #define FUR_WET 0.
+  #endif
+  ${HEAD}
+
+  /** The grain of each material, drawn from where the surface is, so no pictures are needed. */
+  vec3 made(vec3 c, vec3 n) {
+    vec2 p = abs(n.y) > .6 ? vAt.xz : abs(n.x) > .6 ? vAt.zy : vAt.xy;
+    vec3 fine = texture2D(grain, p * .41).rgb;
+    if (vKind < .5) return c * (.94 + .12 * fine.r);
+    if (vKind < 1.5) { // plaster: patches, and rain marks running down
+      float patchy = texture2D(grain, p * .043).g;
+      float rain = texture2D(grain, vec2(p.x * .21, p.y * .035)).b;
+      return c * (.76 + .34 * patchy + .10 * fine.r) * (1. - .30 * smoothstep(.56, .86, rain) * step(abs(n.y), .6));
+    }
+    if (vKind < 2.5) { // paving, laid like bricks
+      vec2 q = vec2(p.x / .74 + .5 * mod(floor(p.y / .37), 2.), p.y / .37);
+      vec2 w = fwidth(q);
+      vec2 edge = abs(fract(q) - .5);
+      float joint = max(smoothstep(.48 - w.x, .5 - w.x * .3, edge.x), smoothstep(.46 - w.y, .5 - w.y * .3, edge.y));
+      float stone = texture2D(grain, floor(q) * vec2(.173, .291)).r;
+      return c * (.72 + .5 * stone) * (.9 + .2 * fine.r) * (1. - .42 * joint * clamp(1.2 - w.y * 1.6, 0., 1.));
+    }
+    if (vKind < 3.5) return c * (.74 + .42 * texture2D(grain, (abs(n.y) > .6 ? p.yx : p) * vec2(.55, .06)).b + .10 * fine.r); // wood
+    if (vKind < 4.5) { // clay roof tiles in rows
+      vec2 q = vec2(vAt.x / .26, (vAt.y + vAt.z * .35) / .17);
+      vec2 w = fwidth(q);
+      float curve = .5 + .5 * cos(6.2832 * q.x);
+      float row = smoothstep(0., .25 + w.y, fract(q.y));
+      return c * (.55 + .5 * curve * clamp(1.3 - w.x, 0., 1.)) * (.62 + .38 * row) * (.8 + .4 * texture2D(grain, floor(q) * .137).r);
+    }
+    return c * (.95 + .1 * fine.r);
+  }
+
+  void main() {
+    vec3 n = normalize(vFace);
+    vec3 v = normalize(cameraPosition - vAt);
+    if (dot(n, v) < 0.) n = -n;
+    vec3 c = vTint;
+    float a = fade;
+    #ifdef PICTURE
+      vec4 drawn = texture2D(picture, vUv * crop.xy + crop.zw);
+      c *= drawn.rgb;
+      a *= drawn.a;
+      #ifdef CUT
+        if (a < .5) discard;
+      #endif
+    #endif
+    #ifdef BONES
+      if (vKind > 9.5) { // fur: how pale, how striped and how bright it is here, and which hairs reach this far out
+        float across = vOwn.y + vOwn.z * 1.3;
+        float hair = texture2D(grain, vec2(vOwn.x * 2.6 - vOwn.y * .5, across * 5.2)).r * 2.4 - .7;
+        float streak = texture2D(grain, vec2(across * 5.5, vOwn.x * 3.4)).b;
+        if (vLayer > 0.) a = smoothstep(vLayer - .16, vLayer + .16, hair);
+        if (a < .1) discard;
+        c = mix(mix(coat[0], coat[1], vTint.g), coat[2], smoothstep(.32, .68, vTint.r + (hair - .5) * .4)) * vTint.b * (.72 + .5 * streak);
+        if (LAYERS > 1.) c *= .55 + .6 * vLayer;
+      } else if (vLayer > 0.) discard;
+    #endif
+    if (vKind > 5.5 && vKind < 6.5) { // things that shine by themselves
+      gl_FragColor = vec4(air(c * 1.7 * power * mix(1., spot(vAt.x), .5), vAt), a);
+    } else {
+      #ifdef BAKED
+        vec3 lit = vLamp * power * spot(vAt.x) + vSky * sky;
+        lit += day * vec3(2.1, 1.74, 1.2) * max(0., dot(n, vec3(-.45, .62, .64))) * smoothstep(.25, .95, vSky) * (1. - .8 * rain);
+      #else
+        float open = .30 + .42 * (.5 + .5 * n.y) + .42 * max(0., dot(n, vec3(-.42, .55, .72)));
+        vec3 lit = open * sky + day * vec3(2.1, 1.74, 1.2) * max(0., dot(n, vec3(-.45, .62, .64))) * (1. - .8 * rain);
+        for (int i = 0; i < 2; i++) {
+          vec3 d = keyAt[i] - vAt;
+          float r2 = dot(d, d);
+          lit += keyInk[i] * (1. - .72 * day) * power * (max(0., dot(n, d) / sqrt(r2)) + .16) / (.12 + r2);
+        }
+      #endif
+      vec3 shown = made(c, n) * lit + c * glow;
+      // a sheen along the edges: wet stone, varnish and steel all catch the sky at a glancing angle
+      float rim = pow(1. - max(dot(n, v), 0.), 5.);
+      // hairs that stand off the edge of a cat catch every lamp round it
+      if (vKind > 9.5 && FUR_WET < .1) shown += pow(1. - max(dot(n, v), 0.), 2.4) * lit * (c * .8 + .035);
+      float wet = vKind > 9.5 ? FUR_WET : vKind > 4.5 ? .55 : vKind > 1.5 && vKind < 2.5 && n.y > .6 ? .5 : .10;
+      shown += rim * wet * mix(skyAt(reflect(-v, n)), hall + .4 * lit * c, indoors) * (.35 + .65 * min(1., vSky));
+      gl_FragColor = vec4(air(shown, vAt), a);
+    }
+    ${FINISH}
+  }
+`
+
+type Look = { /** for things that move: the one or two lamps that light them */ lamps?: [at: Point, color: string, power: number][]; baked?: boolean; tinted?: boolean; picture?: Texture; /** only what is more than half there shows, so `fade` can bring parts in one by one */ cut?: boolean; glow?: number; power?: number; fade?: number; both?: boolean; clear?: boolean; /** one matrix for each bone, the three colours of the coat, and how many layers of fur */ cat?: { bones: Float32Array; coat: string[]; layers: number } }
+
+/** A surface. `baked` ones carry their own light, `picture` is painted on, `glow` shines without a lamp. */
+export function soft({ lamps = [], baked, tinted = true, picture, cut, glow = 0, power = 1, fade = 1, both, clear, cat }: Look = {}) {
+  wake()
+  const near = [0, 1].map((i) => lamps[i] ?? ([[0, 9, 0], '#000000', 0] as const))
+  return new ShaderMaterial({
+    uniforms: { ...air, keyAt: { value: near.map(([at]) => new Vector3(...at)) }, keyInk: { value: near.map(([, ink, power]) => new Color(ink).multiplyScalar(power * 0.32)) }, power: { value: power }, glow: { value: glow }, fade: { value: fade }, picture: { value: picture ?? null }, crop: { value: [1, 1, 0, 0] }, ...(cat && { bones: { value: cat.bones }, coat: { value: cat.coat.map((ink) => new Color(ink)) } }) },
+    vertexShader: VERTEX,
+    fragmentShader: FRAGMENT,
+    defines: { ...(baked && { BAKED: '' }), ...(tinted && { TINTED: '' }), ...(picture && { PICTURE: '' }), ...(cut && { CUT: '' }), ...(cat && { BONES: cat.bones.length / 16, LAYERS: cat.layers.toFixed(1), FUR_WET: cat.layers > 1 ? '0.' : '.5' }) },
+    side: both ? DoubleSide : FrontSide,
+    transparent: !!clear,
+    depthWrite: !clear,
+    alphaToCoverage: !!cat,
+  })
+}
+
+/** The lines every other shader in the sets starts with. */
+export const GLSL = HEAD

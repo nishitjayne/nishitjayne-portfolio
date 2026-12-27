@@ -1,9 +1,12 @@
 import type { Metadata } from 'next'
 import Image from 'next/image'
 import Link from 'next/link'
-import { EMAIL } from '@/lib/projects'
+import { Facts } from '@/components/Facts'
+import { Foot } from '@/components/Foot'
+import { EMAIL } from '@/lib/me'
+import { facts, page } from '@/lib/seo'
 
-export const metadata: Metadata = { title: 'About me', description: 'Nishit Jain, full-stack developer in Mumbai: who I am, what I have worked on, and my resume.' }
+export const metadata: Metadata = page('/about', 'About me and resume', 'Nishit Jain, full stack developer in Mumbai: who I am, how I work, what I have built for clients, and my resume.')
 
 const jobs = [
   {
@@ -28,38 +31,37 @@ const tools = [
 
 export default function About() {
   return (
-    <div className="wrap about">
-      <section className="intro">
-        <div>
-          <h1>Hello, I&rsquo;m Nishit.</h1>
+    <>
+      <div className="about">
+        <Facts of={facts.about} />
+        <h1>Hello, I&rsquo;m Nishit.</h1>
+        <Image src="/study.webp" alt="My study in the house on the street: two screens full of code, a guitar, a Barcelona jersey and an India cricket jersey on the wall" width={1920} height={1440} sizes="100vw" loading="eager" fetchPriority="high" />
+        <section className="intro">
           <p className="lead">I build software for places where the spreadsheet has stopped coping.</p>
           <p>One example: Mezvo sells bags at stalls where the internet drops in the middle of a sale. Their app had to work without it, so it does.</p>
           <p>I like the whole job, from the first conversation about what is going wrong to the day people start using the thing.</p>
-          <p>I live in Mumbai and I am finishing a computer science degree. Away from the desk it is football, music, gaming, a good puzzle, and reading too much about space.</p>
+          <p>I live in Mumbai and I am finishing a computer science degree. Away from the desk it is Barcelona on match nights, India whenever there is cricket, music, gaming, a good puzzle, and reading too much about space.</p>
           <div className="ways">
             <a className="btn" href={`mailto:${EMAIL}`}>Email me</a>
-            <a className="btn ghost" href="/Nishit-Jain-Resume.pdf" download>Download resume</a>
+            <a className="btn quiet" href="/Nishit-Jain-Resume.pdf" download>Download resume</a>
           </div>
-        </div>
-        <Image src="/house.jpg" alt="A blue house on the street at night, with a lit desk inside and a black cat outside" width={1200} height={1200} sizes="(max-width: 900px) 92vw, 520px" loading="eager" />
-      </section>
+        </section>
 
-      <section className="ways-of-working">
-        <h2>How I work</h2>
-        <ul>
-          <li><strong>The problem comes first.</strong> I ask what eats your time before I talk about features.</li>
-          <li><strong>You see it early.</strong> A working link, then we make it better together.</li>
-          <li><strong>I test the awkward cases.</strong> No signal, two people pressing the same button, very long names.</li>
-        </ul>
-      </section>
+        <section className="habits">
+          <h2>How I work</h2>
+          <ul>
+            <li><strong>The problem comes first.</strong> I ask what eats your time before I talk about features.</li>
+            <li><strong>You see it early.</strong> A working link, then we make it better together.</li>
+            <li><strong>I test the awkward cases.</strong> No signal, two people pressing the same button, very long names.</li>
+          </ul>
+        </section>
 
-      <section className="resume" id="resume">
-        <div className="resume-top">
-          <h2>Resume</h2>
-          <a className="btn" href="/Nishit-Jain-Resume.pdf" download>Download PDF</a>
-        </div>
-        <div className="resume-grid">
-          <div>
+        <section className="resume" id="resume">
+          <div className="resume-top">
+            <h2>Resume</h2>
+            <a className="btn small" href="/Nishit-Jain-Resume.pdf" download>Download PDF</a>
+          </div>
+          <div className="jobs">
             <h3>Experience</h3>
             {jobs.map((j) => (
               <article key={j.role}>
@@ -80,9 +82,9 @@ export default function About() {
             <h3>Tools</h3>
             <dl>{tools.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
           </aside>
-        </div>
-        <Link className="btn ghost" href="/projects">See all projects</Link>
-      </section>
-    </div>
+        </section>
+      </div>
+      <Foot />
+    </>
   )
 }

@@ -1,0 +1,113 @@
+'use client'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { usePathname, useRouter } from 'next/navigation'
+import { beside, type Box } from './scene/beside'
+import type { Go, Make, Stage } from './scene/stage'
+import { openMail } from './MailDesk'
+
+const SETS: Record<string, string> = { '/': 'street', '/websites': 'websites', '/mall': 'market' }
+const load = () => import('./scene/stage')
+const makers: Record<string, () => Promise<{ default: Make }>> = {
+  street: () => import('./street/Scenery'),
+  websites: () => import('./websites/Scenery'),
+  market: () => import('./market/Scenery'),
+}
+// the drawing starts to load with the page, not after React has woken up
+const first = typeof window !== 'undefined' && SETS[location.pathname]
+if (first) { load().catch(() => {}); makers[first]().catch(() => {}) }
+
+const early = typeof window === 'undefined' ? useEffect : useLayoutEffect
+
+/**
+ * The 3D sets, one stage for the whole site. It stays in place while pages change, so a set that was built once comes
+ * back at once. A shop shutter covers the very first load; walking into a shop fades through the shop's own colour.
+ */
+export function Theatre() {
+  const path = usePathname()
+  const router = useRouter()
+  const set = SETS[path]
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const label = useRef<HTMLSpanElement>(null)
+  const bubble = useRef<HTMLParagraphElement>(null)
+  const stage = useRef<Stage>(null)
+  const [open, setOpen] = useState('') // the set on show
+  const [flat, setFlat] = useState(false) // no 3D on this device
+  const [cover, setCover] = useState('')
+  const quiet = useRef<ReturnType<typeof setTimeout>>(undefined)
+
+  early(() => {
+    let left = false
+    const lift = () => { setCover(''); setOpen(set ?? '') }
+    if (!set) { stage.current?.hide(); lift(); return }
+    if (stage.current?.has(set)) { stage.current.show(set); lift(); return }
+    const go: Go = (href, colour = '#0b1226') => {
+      if (href.startsWith('mail:')) openMail(href.slice(5))
+      else if (href.startsWith('https:')) window.open(href, '_blank', 'noopener')
+      else if (href.startsWith('#')) document.getElementById(href.slice(1))?.scrollIntoView()
+      else {
+        router.prefetch(href)
+        setCover(colour)
+        setTimeout(() => router.push(href), 380)
+      }
+    }
+    const hush = () => bubble.current?.removeAttribute('data-on')
+    ;(async () => {
+      try {
+        // waking the graphics card holds everything up, so the first words are on the screen before that
+        await new Promise((next) => { new PerformanceObserver(next).observe({ type: 'paint', buffered: true }); setTimeout(next, 500) })
+        const { Stage } = await load()
+        await document.fonts.ready // signs are painted with the letters of the page
+        if (left) return
+        const names = Object.fromEntries(Object.entries(makers).map(([name, get]) => [name, async (g: Go) => (await get()).default(g)]))
+        stage.current ??= new Stage(canvas.current!, names, go, {
+          point(text, x, y) {
+            const el = label.current!
+            el.toggleAttribute('data-on', !!text)
+            if (!text) return
+            if (el.textContent !== text) el.textContent = text
+            el.style.translate = `${Math.min(x + 16, innerWidth - el.offsetWidth - 12)}px ${Math.min(y + 20, innerHeight - el.offsetHeight - 12)}px`
+          },
+          say(line) {
+            const el = bubble.current!
+            hush()
+            if (!line) return
+            el.textContent = line
+            void el.offsetWidth // so a second click pops again
+            el.setAttribute('data-on', '')
+            clearTimeout(quiet.current)
+            quiet.current = setTimeout(hush, 2600)
+          },
+          move(thing) {
+            const el = bubble.current!
+            const taken: Box[] = [...document.querySelectorAll('.words[data-on] > *, .top > *')].map((t) => { const r = t.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height } })
+            const { x, y, side } = beside(thing, { w: el.offsetWidth, h: el.offsetHeight }, { w: innerWidth, h: innerHeight }, taken)
+            el.style.translate = `${x}px ${y}px`
+            el.dataset.side = side
+          },
+        })
+        await stage.current.make(set)
+        if (left) return
+        stage.current.show(set)
+        lift()
+        Object.assign(window, { stage: stage.current })
+      } catch (e) {
+        console.warn('The street is shown as a picture here.', e)
+        if (!left) { setFlat(true); lift() }
+      }
+    })()
+    return () => { left = true; hush() }
+  }, [set, router])
+
+  return (
+    <>
+      <div className="theatre" data-set={set} data-flat={flat || undefined} aria-hidden>
+        <canvas ref={canvas} />
+        {flat && set && <picture><source media="(max-width: 640px), (max-aspect-ratio: 9/10)" srcSet={`/flat/${set}-tall.webp`} /><img src={`/flat/${set}-wide.webp`} alt="" /></picture>}
+        <span className="point" ref={label} />
+        <p className="bubble" ref={bubble} />
+      </div>
+      <div className="cover" data-on={cover ? '' : undefined} style={cover ? { background: cover } : undefined} aria-hidden />
+      {set && <div className="shutter" data-up={open === set || cover ? '' : undefined} aria-hidden><b>Nishit Jain</b><i>full stack developer, Mumbai</i></div>}
+    </>
+  )
+}

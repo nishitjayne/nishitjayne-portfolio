@@ -2,13 +2,18 @@
   "name": "nishitjayne-portfolio",
   "version": "1.0.0",
   "private": true,
+  "type": "module",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start"
+    "start": "next start",
+    "bake": "node scripts/bake.ts",
+    "stalls": "node scripts/stalls.ts",
+    "test": "node --test test/site.test.ts",
+    "check": "npm test && node --test --test-concurrency=1 test/browser.ts",
+    "prepare": "git config core.hooksPath .githooks || exit 0"
   },
   "dependencies": {
-    "@react-three/fiber": "^9.8.2",
     "next": "^16.5.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

@@ -1,0 +1,8 @@
+#!/bin/sh
+# Nothing goes out unchecked. .git/private-words (this computer only) lists words that must never be published.
+words="$(git rev-parse --git-common-dir)/private-words"
+if [ -s "$words" ] && git grep -Iinw -F -f "$words" HEAD; then
+  echo "A private word is in the files above. Nothing was pushed."
+  exit 1
+fi
+npm run build && npm run check

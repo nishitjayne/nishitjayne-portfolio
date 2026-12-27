@@ -1,6 +1,6 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
-import { EMAIL } from '@/lib/projects'
+import { EMAIL } from '@/lib/me'
 
 /** Opens the mail box from anywhere: the 3D scene uses this, links to mailto: are caught on their own. */
 export const openMail = (subject = '') => dispatchEvent(new CustomEvent('mail:open', { detail: subject }))
@@ -43,10 +43,10 @@ export function MailDesk() {
         <output className="address">{EMAIL}</output>
         <div className="desk-ways">
           <a className="btn" href={`https://mail.google.com/mail/?view=cm&fs=1&to=${EMAIL}${q}`} target="_blank" rel="noreferrer" autoFocus>Write in Gmail</a>
-          <button type="button" className="btn ghost copy" onClick={copy} aria-live="polite">{copied ? 'Copied' : 'Copy address'}</button>
-          <a className="btn ghost" href={`mailto:${EMAIL}${subject ? `?subject=${encodeURIComponent(subject)}` : ''}`} data-direct>Email app</a>
+          <button type="button" className="btn quiet" onClick={copy} aria-live="polite">{copied ? 'Copied' : 'Copy address'}</button>
+          <a className="btn quiet" href={`mailto:${EMAIL}${subject ? `?subject=${encodeURIComponent(subject)}` : ''}`} data-direct>Email app</a>
         </div>
-        <button type="button" className="desk-close" onClick={() => box.current?.close()} aria-label="Close">&times;</button>
+        <button type="button" className="desk-close" onClick={() => box.current?.close()}>Close</button>
       </div>
     </dialog>
   )
