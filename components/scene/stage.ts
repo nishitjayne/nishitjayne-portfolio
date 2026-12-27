@@ -2,7 +2,7 @@
  * The one place that draws. A page asks for a set by name, the stage builds it, shows it, moves the camera with the
  * scroll, and tells the page which thing the visitor points at. It stops completely when nobody is looking.
  */
-import { ACESFilmicToneMapping, HalfFloatType, Raycaster, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget, type Mesh, type Object3D, type PerspectiveCamera, type Scene } from 'three'
+import { Group, HalfFloatType, LinearSRGBColorSpace, PerspectiveCamera, Raycaster, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget, type Mesh, type Object3D, type Scene } from 'three'
 import type { Box } from './beside.ts'
 import { calm, glide } from './glide.ts'
 import { air } from './soft.ts'
@@ -33,24 +33,47 @@ export type Scenery = {
   before?: (gl: WebGLRenderer) => void
   /** nothing moves for now, and something on the page needs the computer more */
   rest?: () => boolean
-  /** the camera stands still, and something on the page needs most of the computer: fewer pictures will do */
-  easy?: () => boolean
+  /** how fast time goes by in here: 1 as usual, 0 when the set stands still. Then it is not drawn, and the page has the whole computer */
+  pace?: () => number
   /** the visitor is back: everything where it belongs */
   wake?: () => void
 }
 
+/** A set, how sharp this computer can draw it in time, from 1 down, and the part of each picture's time that takes. */
+type Shown = Scenery & { blur: number; share: number }
+
+/** The part of each picture's time the 3D may take. The rest is for the page, and for the websites on the ride. */
+const SHARE = 0.5
+/** No picture is drawn softer than this. */
+const SOFTEST = 0.55
+/** How sharp to draw, from 1 down, when one full picture takes `cost` and the screen shows a new one every `beat`. */
+export const sharpness = (cost: number, beat: number) => Math.min(1, Math.max(SOFTEST, Math.sqrt((SHARE * beat) / cost)))
+
+/**
+ * How many milliseconds the screen takes from one picture to the next: the shortest gap that was heard twice while the
+ * page loaded. A single short one only follows a picture that was late.
+ */
+export const rhythm = (gaps: number[]) => Math.max(4, Math.min(17, [...gaps].sort((a, b) => a - b).find((gap, i, all) => all[i + 1] - gap < 0.2) ?? 17))
+
+/**
+ * What one picture asks of the graphics card, when `times` of them took `sending` to send and were ready `waiting` later.
+ * If it was nearly done by then, the processor is the slow one, and a softer picture would not help that.
+ */
+export const burden = (sending: number, waiting: number, times: number) => (waiting < sending / times ? waiting : (sending + waiting) / times)
+
 /** Leaves for another page, behind a cover of this colour. */
 export type Go = (href: string, cover?: string) => undefined
-export type Make = (go: Go) => Promise<Scenery>
+/** `soon` lets the graphics card get ready for surfaces to come. It needs a moment for each, so a set shows them before it builds anything. */
+export type Make = (go: Go, soon: (...things: Object3D[]) => void) => Promise<Scenery>
 type On = { point: (label: string | undefined, x: number, y: number) => void; say: (line: string) => void; move: (thing: Box) => void }
 
 export class Stage {
   private gl: WebGLRenderer
-  private made = new Map<string, Scenery>()
-  private now?: Scenery
+  private made = new Map<string, Shown>()
+  private now?: Shown
   private raf = 0
   private last = 0
-  private drawn = 0
+  private still = false
   private time = 0
   private mouse = new Vector2()
   private soft = new Vector2()
@@ -58,8 +81,8 @@ export class Stage {
   private spoke?: Thing
   private ray = new Raycaster()
   private slow = 0
-  private blur = 1
   private size = ''
+  private beats: number[] = []
   private makers: Record<string, Make>
   private go: Go
   private on: On
@@ -69,14 +92,23 @@ export class Stage {
     this.go = go
     this.on = on
     this.gl = new WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' })
-    this.gl.toneMapping = ACESFilmicToneMapping
+    this.gl.outputColorSpace = LinearSRGBColorSpace // every surface puts itself on film (soft.ts)
     this.gl.info.autoReset = false
     this.gl.debug.checkShaderErrors = process.env.NODE_ENV !== 'production' // asking makes the page wait
+    // asked and sized while the graphics card is idle: later it has to finish everything else first
+    this.gl.capabilities.getMaxAnisotropy()
+    this.dots()
+    this.listen()
     addEventListener('resize', this.resize)
     document.addEventListener('visibilitychange', this.turn)
     canvas.addEventListener('pointermove', this.point)
     canvas.addEventListener('pointerleave', this.leave)
     canvas.addEventListener('click', this.click)
+  }
+
+  /** Hears how quickly this screen shows one picture after another, in the moments the page has nothing else to do while it loads. */
+  private listen(was = 0) {
+    requestAnimationFrame((at) => { if (was) this.beats.push(at - was); if (this.beats.length < 60) this.listen(at) })
   }
 
   has(name: string) {
@@ -86,31 +118,54 @@ export class Stage {
   /** Builds a set, ready to show. */
   async make(name: string) {
     if (this.made.has(name)) return
-    const set = await this.makers[name](this.go)
+    this.hide() // nobody sees the last set behind the shutter, and the next one needs the computer
+    const set = Object.assign(await this.makers[name](this.go, (...things) => { this.gl.compile(new Group().add(...things), new PerspectiveCamera()) }), { blur: 1, share: 0 })
     this.fit(set)
     await this.warm(set)
+    await this.weigh(set)
     this.made.set(name, set)
   }
 
   /**
-   * Gets everything ready behind the shutter, so nothing is built during the walk. The reflection needs programs of its
-   * own, because it is drawn into a picture and not onto the screen: each is prepared, and drawn once with nothing left out.
+   * Gets everything ready behind the shutter, so nothing is built during the walk: every program, and then one picture with
+   * nothing left out, on the screen and into a picture, as the reflection is.
    */
   private async warm({ scene, camera, things }: Scenery) {
     const gl = this.gl
-    const small = new WebGLRenderTarget(1, 1, { type: HalfFloatType })
-    const targets = [small, null]
-    for (const t of targets) { gl.setRenderTarget(t); gl.compile(scene, camera) }
+    gl.compile(scene, camera)
     while (!gl.info.programs!.every((p) => (p as unknown as { isReady(): boolean }).isReady())) await new Promise((next) => setTimeout(next, 10))
     const [far, hidden]: Object3D[][] = [[], []]
     scene.traverse((o) => { if (o.frustumCulled) far.push(o); if (!o.visible && !things.some((t) => t.hit === o)) hidden.push(o) })
     far.forEach((o) => { o.frustumCulled = false })
     hidden.forEach((o) => { o.visible = true })
-    for (const t of targets) { gl.setRenderTarget(t); gl.render(scene, camera) }
+    const small = new WebGLRenderTarget(1, 1, { type: HalfFloatType })
+    for (const t of [small, null]) { gl.setRenderTarget(t); gl.render(scene, camera) }
     far.forEach((o) => { o.frustumCulled = true })
     hidden.forEach((o) => { o.visible = false })
-    gl.setRenderTarget(null)
     small.dispose()
+  }
+
+  /**
+   * Draws a few pictures behind the shutter and takes the time, so the sharpness is right from the first step. Finding out
+   * on the way meant jerks first and then a picture that suddenly turned soft.
+   */
+  private async weigh(set: Shown) {
+    for (const end = performance.now() + 300; this.beats.length < 6 && performance.now() < end;) await new Promise((next) => setTimeout(next, 10))
+    const beat = rhythm(this.beats)
+    set.frame({ dt: 0, time: 0, walk: 0, mouse: this.soft })
+    const gl = this.gl.getContext()
+    const done = () => { gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); return performance.now() } // waits for everything sent so far
+    const draw = (times: number) => {
+      const start = done()
+      for (let i = 0; i < times; i++) this.render(set)
+      const sent = performance.now()
+      return burden(sent - start, done() - sent, times)
+    }
+    // a graphics card that slept needs a moment to get going, so the best of a few counts
+    let cost = Infinity
+    for (let i = 0; i < 6 && cost > SHARE * beat; i++) cost = Math.min(cost, draw(i ? 2 : 1))
+    set.blur = sharpness(cost, beat)
+    set.share = (cost * set.blur ** 2) / beat
   }
 
   show(name: string) {
@@ -129,14 +184,21 @@ export class Stage {
     this.turn()
   }
 
-  private fit(set: Scenery) {
+  /** As many dots as the window and its sharpness need. */
+  private dots(blur = 1) {
     const el = this.gl.domElement
     const [w, h] = [el.clientWidth || innerWidth, el.clientHeight || innerHeight]
     // sharp on phones and laptops; a very large screen gets no more dots than it can fill in time
-    const sharp = Math.max(0.75, Math.min(devicePixelRatio, 2, Math.sqrt(4.6e6 / (w * h))) * this.blur)
+    const sharp = Math.max(0.75, Math.min(devicePixelRatio, 2, Math.sqrt(4.6e6 / (w * h))) * blur)
     // a phone says its size changed whenever its address bar moves, and a new canvas costs a picture
     const size = `${w} ${h} ${sharp}`
-    if (size !== this.size) { this.size = size; this.gl.setPixelRatio(sharp); this.gl.setSize(w, h, false) }
+    if (size !== this.size) { this.size = size; this.gl.setDrawingBufferSize(w, h, sharp) }
+    return [w, h]
+  }
+
+  private fit(set: Shown) {
+    const [w, h] = this.dots(set.blur)
+    this.still = false
     set.camera.aspect = w / h
     set.resize(w, h)
   }
@@ -145,38 +207,44 @@ export class Stage {
 
   private turn = () => {
     cancelAnimationFrame(this.raf)
-    this.last = 0
+    this.last = this.slow = 0 // what was slow before is not the fault of what is shown now
     if (this.now && !document.hidden) this.raf = requestAnimationFrame(this.tick)
   }
 
   private tick = (at: number) => {
     this.raf = requestAnimationFrame(this.tick)
-    if (this.now?.rest?.()) { this.last = 0; return }
+    const set = this.now
+    if (!set || set.rest?.()) { this.last = 0; return }
     // a slow computer gets a slightly softer picture instead of a jerky one
     const took = this.last ? at - this.last : 16
     this.slow = took > 24 && took < 200 ? this.slow + 1 : Math.max(0, this.slow - 0.5)
-    if (this.slow > 30 && this.blur > 0.55) { this.blur -= 0.15; this.slow = 0; this.resize() }
+    if (this.still) this.slow = 0 // whatever holds the page up, it is not the 3D
+    if (this.slow > 30 && set.blur > SOFTEST) { set.blur = Math.max(SOFTEST, set.blur - 0.15); this.slow = 0; this.resize() }
     this.draw(at)
   }
 
   private draw(at: number) {
     const set = this.now
     if (!set) return
-    const still = calm()
-    const dt = still ? 0 : Math.min(0.05, this.last ? (at - this.last) / 1000 : 0.016)
+    const dt = calm() ? 0 : Math.min(0.05, this.last ? (at - this.last) / 1000 : 0.016)
     this.last = at
-    this.time += dt
-    const walk = glide(at)
+    const pace = set.pace?.() ?? 1
+    this.time += dt * pace
     this.soft.lerp(this.mouse, 1 - Math.exp(-dt * 3))
     air.time.value = this.time
-    set.frame({ dt, time: this.time, walk, mouse: this.soft })
-    if (set.easy?.() && at - this.drawn < 40) return
-    this.drawn = at
+    set.frame({ dt, time: this.time, walk: glide(at), mouse: this.soft })
+    const still = !set.pace?.() && !!set.pace
+    if (still && this.still) return
+    this.still = still
+    this.render(set)
+    if (this.spoke) this.on.move(this.box(this.spoke.hit, set.camera))
+  }
+
+  private render(set: Scenery) {
     set.camera.updateMatrixWorld()
     set.before?.(this.gl)
     this.gl.info.reset()
     this.gl.render(set.scene, set.camera)
-    if (this.spoke) this.on.move(this.box(this.spoke.hit, set.camera))
   }
 
   /** The part of the screen a thing takes up. */
@@ -232,6 +300,6 @@ export class Stage {
   /** Numbers for the speed checks. */
   get cost() {
     const { calls, triangles } = this.gl.info.render
-    return { calls, triangles, programs: this.gl.info.programs?.length, geometries: this.gl.info.memory.geometries, sharp: this.gl.getPixelRatio() }
+    return { calls, triangles, programs: this.gl.info.programs?.length, geometries: this.gl.info.memory.geometries, sharp: this.gl.getPixelRatio(), blur: this.now?.blur, share: this.now?.share }
   }
 }

@@ -3,15 +3,16 @@
 import test, { after, describe } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync, mkdtempSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { createServer, type AddressInfo } from 'node:net'
-import { tmpdir } from 'node:os'
+import { availableParallelism, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
+import sharp from 'sharp'
 import { HOME } from '../lib/me.ts'
 import { everything, sites } from '../lib/projects.ts'
-import { misses } from './lines.ts'
+import { glued, misses } from './lines.ts'
 
 const { env } = process
 const program = [env.CHROME, `${env['ProgramFiles(x86)']}/Microsoft/Edge/Application/msedge.exe`, `${env.ProgramFiles}/Google/Chrome/Application/chrome.exe`, '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge', '/usr/bin/google-chrome', '/usr/bin/chromium'].find((path) => path && existsSync(path))
@@ -26,26 +27,31 @@ const site = env.SITE ?? `http://localhost:${port}`
 if (!env.SITE) started.push(spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '-p', `${port}`], { stdio: 'ignore' }))
 for (let i = 0; !(await fetch(site).then((r) => r.ok, () => false)); i++) { assert.ok(i < 100, 'the site did not start: npm run build first'); await wait(200) }
 
-const app = spawn(program, ['--headless=new', '--remote-debugging-port=0', '--no-first-run', '--disable-extensions', '--disable-component-update', '--disable-features=msImplicitSignin', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--ignore-gpu-blocklist', '--enable-gpu', ...(process.platform === 'win32' ? ['--use-angle=d3d11'] : []), `--user-data-dir=${join(room, 'user')}`, 'about:blank'], { env: { ...env, TEMP: room, TMP: room, TMPDIR: room }, stdio: ['ignore', 'ignore', 'pipe'] })
-started.push(app)
-const line = new WebSocket(await new Promise<string>((found) => { let said = ''; app.stderr!.on('data', (more) => { const at = /ws:\S+/.exec(said += more); if (at) found(at[0]) }) }))
-await new Promise((open) => { line.onopen = open })
 type Message = { id?: number; method?: string; sessionId?: string; params?: any; result?: any; error?: { message: string } }
-const asked = new Map<number, (m: Message) => void>()
-const heard: Message[] = []
-const replies = new Map<string, (params: any) => void>()
-let count = 0
-line.onmessage = ({ data }) => { const m: Message = JSON.parse(data); if (m.id) asked.get(m.id)!(m); else { heard.push(m); replies.get(`${m.sessionId} ${m.method}`)?.(m.params) } }
-const send = (method: string, params: object = {}, sessionId?: string) => new Promise<any>((done, failed) => {
-  asked.set(++count, ({ error, result }) => (error ? failed(new Error(`${method}: ${error.message}`)) : done(result)))
-  line.send(JSON.stringify({ id: count, method, params, sessionId }))
-})
+/** A browser with nothing in it yet. */
+async function browser(name: string, ...more: string[]) {
+  const app = spawn(program!, ['--headless=new', '--remote-debugging-port=0', '--no-first-run', '--disable-extensions', '--disable-component-update', '--disable-features=msImplicitSignin', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--ignore-gpu-blocklist', '--enable-gpu', ...(process.platform === 'win32' ? ['--use-angle=d3d11'] : []), ...more, `--user-data-dir=${join(room, name)}`, 'about:blank'], { env: { ...env, TEMP: room, TMP: room, TMPDIR: room }, stdio: ['ignore', 'ignore', 'pipe'] })
+  started.push(app)
+  const line = new WebSocket(await new Promise<string>((found) => { let said = ''; app.stderr!.on('data', (more) => { const at = /ws:\S+/.exec(said += more); if (at) found(at[0]) }) }))
+  await new Promise((open) => { line.onopen = open })
+  const asked = new Map<number, (m: Message) => void>()
+  const heard: Message[] = []
+  const replies = new Map<string, (params: any) => void>()
+  let count = 0
+  line.onmessage = ({ data }) => { const m: Message = JSON.parse(data); if (m.id) asked.get(m.id)!(m); else { heard.push(m); replies.get(`${m.sessionId} ${m.method}`)?.(m.params) } }
+  const send = (method: string, params: object = {}, sessionId?: string) => new Promise<any>((done, failed) => {
+    asked.set(++count, ({ error, result }) => (error ? failed(new Error(`${method}: ${error.message}`)) : done(result)))
+    line.send(JSON.stringify({ id: count, method, params, sessionId }))
+  })
+  return { heard, replies, send }
+}
+const usual = await browser('user')
 
-/** Stands in for the real websites, so the checks need no internet: a tall page that listens to the ride and says where it is. */
-const elsewhere = '<body style="height:9000px;margin:0;background:linear-gradient(red,blue)"><script>if (parent !== window) { onmessage = (e) => { if (typeof e.data?.ride === "number") scrollTo(0, e.data.ride * (9000 - innerHeight)) }; onscroll = () => parent.postMessage(scrollY, "*"); onload = () => parent.postMessage("ride", "*") }</script>'
-type Kind = { flat?: boolean; calm?: boolean; scripts?: boolean; sky?: object }
-/** A page in a window of its own. do(function, ...arguments) runs in it and returns what it returns. */
-async function visit(path: string, [width, height]: readonly number[], { flat, calm, scripts = true, sky = { degrees: 29, rain: 0, haze: 0, cloud: 0 } }: Kind = {}) {
+/** Stands in for the real websites, so the checks need no internet: a tall page that listens to the ride and says where it is, also when asked, and on request how many pictures it has drawn. */
+const elsewhere = '<body style="height:9000px;margin:0;background:linear-gradient(red,blue)"><script>if (parent !== window) { let drew = 0; const draw = () => { drew++; requestAnimationFrame(draw) }; draw(); onmessage = (e) => { if (e.data === "drew") parent.postMessage({ drew }, "*"); if (e.data === "where") parent.postMessage(scrollY, "*"); if (typeof e.data?.ride === "number") scrollTo(0, e.data.ride * (9000 - innerHeight)) }; onscroll = () => parent.postMessage(scrollY, "*"); onload = () => parent.postMessage("ride", "*") }</script>'
+type Kind = { flat?: boolean; calm?: boolean; scripts?: boolean; sky?: object; sights?: string; by?: typeof usual }
+/** A page in a window of its own. do(function, ...arguments) runs in it and returns what it returns. The websites on the ride can have sights to show. */
+async function visit(path: string, [width, height]: readonly number[], { flat, calm, scripts = true, sky = { degrees: 29, rain: 0, haze: 0, cloud: 0 }, sights = '', by: { heard, replies, send } = usual }: Kind = {}) {
   const { targetId } = await send('Target.createTarget', { url: 'about:blank', newWindow: true })
   const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true })
   const tell = (method: string, params?: object) => send(method, params, sessionId)
@@ -80,7 +86,7 @@ async function visit(path: string, [width, height]: readonly number[], { flat, c
   }
   await tell('Fetch.enable', { patterns: [{ urlPattern: 'https://*' }, { urlPattern: '*/weather' }] })
   page.answer('Fetch.requestPaused', ({ requestId, resourceType, request: { url } }) => {
-    const [value, body] = url.endsWith('/weather') ? ['application/json', JSON.stringify(sky)] : resourceType === 'Document' ? ['text/html', elsewhere] : ['text/css', '']
+    const [value, body] = url.endsWith('/weather') ? ['application/json', JSON.stringify(sky)] : resourceType === 'Document' ? ['text/html', elsewhere.replace('<script>', `${sights}<script>`)] : ['text/css', '']
     tell('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'content-type', value }], body: Buffer.from(body).toString('base64') }).catch(() => {})
   })
   await tell('Page.navigate', { url: `${site}${path}` })
@@ -104,7 +110,7 @@ describe('every page fits every window, and everything stands on its line', { co
       const where = `at ${size.join(' by ')} with letters of ${letters}`
       await page.fit(size, letters)
       await page.do(async () => { scrollTo({ top: 0, behavior: 'instant' }); for (const w of document.querySelectorAll('.words')) w.toggleAttribute('data-on', w === document.querySelector('.words')); await new Promise((next) => setTimeout(next, 60)); await new Promise(requestAnimationFrame) })
-      assert.deepEqual(await page.do(misses), [], where)
+      assert.deepEqual([...await page.do(misses), ...await page.do(glued)], [], where)
       const found = await page.do(async () => {
         const bad: string[] = []
         const box = (e: Element) => e.getBoundingClientRect()
@@ -125,6 +131,7 @@ describe('every page fits every window, and everything stands on its line', { co
         } }
         const text = '.top :is(a, button, summary), .btn, h1, h2, h3, h4, p, li, dd, label, input, address a, strong'
         const words = [...document.querySelectorAll('.words')]
+        const tent = document.querySelector('.walk[data-set=websites]') && !matchMedia('(max-width: 640px), (max-aspect-ratio: 9/10)').matches ? innerWidth * 0.385 : 0 // the brim of the merry-go-round begins there, whatever the window
         check([...document.querySelectorAll(text)].filter((e) => seen(e) && !e.closest('.shots, .quick ul')))
         // every stop in turn, the way it stands there while the visitor is at it
         for (const w of words) {
@@ -133,6 +140,7 @@ describe('every page fits every window, and everything stands on its line', { co
           const [top, end, first, last] = [box(document.querySelector('.top')!), box(document.querySelector('.line')!), box(w.children[0]), box(w.children[w.children.length - 1])]
           if (first.top < top.bottom - 12) bad.push(`${name(w)} is under the bar`)
           if (last.bottom > end.top + 1) bad.push(`${name(w)} runs into the line below by ${Math.round(last.bottom - end.top)}`)
+          if (tent) for (const p of w.querySelectorAll('p')) if (ink(p).right > tent) bad.push(`${name(p)} runs into the tent by ${Math.round(ink(p).right - tent)}`)
         }
         for (const e of document.querySelectorAll('.foot-say > *, .foot address > *')) for (const o of document.querySelectorAll('.foot address > *')) if (e !== o && !e.contains(o) && over(e, o)) bad.push(`${name(e)} runs into ${name(o)}`)
         const still = document.querySelector<HTMLImageElement>('.theatre img')
@@ -222,6 +230,8 @@ describe('pressing everything', { concurrency: 3 }, () => {
         await jump(page, s.slug)
         await page.do(() => { const g = (window as any).stage; const t = g.now.things.find((t: any) => t.label === 'Step inside'); const r = g.box(t.hit, g.now.camera); document.querySelector('canvas')!.dispatchEvent(new MouseEvent('click', { clientX: r.x + r.w / 2, clientY: r.y + r.h * 0.4 })) })
         await page.until(() => document.querySelector('.live[data-inside] [data-front]'), `${s.slug} does not open`)
+        assert.equal(await page.do(() => { const r = document.createRange(); r.selectNodeContents(document.querySelector('.live-bar b')!); return r.getClientRects().length }), 1, `the name of ${s.slug} breaks into two lines beside the buttons`)
+        assert.deepEqual(await page.do(glued), [])
         await page.do(() => document.querySelector<HTMLElement>('.live-bar button')!.click())
         await page.until(() => !document.querySelector('.live[data-inside]'), `${s.slug} has no way out`)
       }
@@ -284,25 +294,53 @@ test('the front screen of the ride is the real website: it scrolls along, and wh
     await page.do(() => document.querySelector<HTMLElement>('.live-bar button')!.click())
     await page.until(() => !document.querySelector('.live[data-inside]') && document.activeElement?.id === 'live-kali-house', 'no way out')
     assert.ok(await page.do(() => document.querySelector<any>('[data-front]').same), 'the website had to load again')
+    assert.ok(await page.do(() => !document.querySelector('.live [data-slug=dhuan]')), 'the next website loads in the middle of the way out')
+    if (size === laptop) await page.until(() => document.querySelector('.live [data-slug=dhuan]'), 'the next website never came back')
     assert.deepEqual(page.wrong(), [])
     await page.close()
   }))
 })
 
-test('whoever scrolls on without stopping sees the real websites, from top to end, and none loads while the ride turns', async () => {
+test('a website on the ride has the same room for its words, however large the letters are that the visitor asked for', async () => {
+  await Promise.all(([[laptop, 1440 / 16], [phone, 390 / 16]] as const).map(async ([size, needs]) => {
+    const page = await visit('/websites', size)
+    await page.fit(size, 20) // "large" in the settings of the browser, and every website follows it
+    await page.tell('Page.navigate', { url: `${site}/websites?large` })
+    await page.until(() => location.search, 'never went there')
+    await page.ready()
+    await jump(page, 'spacegrow')
+    await page.until(() => document.querySelector('.live-pane[data-here]:not([data-off]) [data-front]'), 'the website never came')
+    const room = await page.do(() => document.querySelector<HTMLElement>('[data-front]')!.offsetWidth / 20)
+    assert.ok(room > needs - 0.1, `at ${size}: room for ${room} letters instead of ${needs}, so a full bar is cut off`)
+    assert.deepEqual(page.wrong(), [])
+    await page.close()
+  }))
+})
+
+test('whoever scrolls on without stopping sees the real websites, from top to end, and nothing heavy happens while the ride turns or a website has just come', async () => {
   const page = await visit('/websites', laptop)
   await wait(1000)
   const seen = await page.do(async () => {
     const pane = document.querySelector('.live-pane')!
     const seen: Record<string, { all: number; live: number; from: number; to: number }> = {}
-    let late = 0
-    new MutationObserver((all) => all.forEach((m) => m.addedNodes.forEach((e) => { if (e.nodeName === 'IFRAME' && pane.hasAttribute('data-off')) late++ }))).observe(pane, { childList: true })
+    // a website that loads or goes, and a tall picture on its way to the graphics card, hold up everything for a moment
+    const heavy: string[] = []
+    const strange: string[] = []
+    let down = 1 // how far down the front website is
+    new MutationObserver((all) => all.forEach((m) => [...m.addedNodes, ...m.removedNodes].forEach((e) => { if (pane.hasAttribute('data-off') || down < 0.4) heavy.push(`${(e as HTMLElement).dataset.slug} ${m.addedNodes.length ? 'loads' : 'goes'} at ${down.toFixed(2)}`) }))).observe(pane, { childList: true })
+    const gl = (window as any).stage.gl.getContext()
+    const { texSubImage2D } = gl
+    gl.texSubImage2D = (...given: unknown[]) => { if (given.at(-1) instanceof ImageBitmap && pane.hasAttribute('data-off')) heavy.push('a picture is sent'); return texSubImage2D.apply(gl, given) }
     addEventListener('message', (e) => {
       const frame = [...pane.querySelectorAll('iframe')].find((f) => f.contentWindow === e.source)
       const one = seen[frame?.dataset.slug ?? '']
       if (one && typeof e.data === 'number' && 'front' in frame!.dataset) Object.assign(one, { from: Math.min(one.from, e.data), to: Math.max(one.to, e.data) })
     })
     const stops = [...document.querySelectorAll<HTMLElement>('.stop')].map((e) => ({ slug: e.id, top: e.offsetTop }))
+    new MutationObserver(() => { // the box is shown, or the page puts another website into it
+      const [slug, here] = [pane.querySelector<HTMLElement>('[data-front]')?.dataset.slug, stops.reduce((a, b) => (Math.abs(b.top - scrollY) < Math.abs(a.top - scrollY) ? b : a)).slug]
+      if (pane.matches('[data-here]:not([data-off])') && slug !== here) strange.push(`${slug} instead of ${here}`)
+    }).observe(pane, { attributeFilter: ['data-off'] })
     const end = stops[3].top
     const start = performance.now()
     await new Promise<void>((done) => {
@@ -311,6 +349,7 @@ test('whoever scrolls on without stopping sees the real websites, from top to en
         scrollTo({ top: Math.min(y, end), behavior: 'instant' })
         const here = stops.findLast((p) => p.top <= y)
         const next = stops[stops.indexOf(here!) + 1]
+        down = here && next ? (y - here.top) / (next.top - here.top - innerHeight * 0.6) : 1
         if (here && next && y < next.top - innerHeight * 0.6) {
           const one = (seen[here.slug] ??= { all: 0, live: 0, from: 1e9, to: 0 })
           one.all++
@@ -320,9 +359,10 @@ test('whoever scrolls on without stopping sees the real websites, from top to en
       }
       requestAnimationFrame(step)
     })
-    return { ...seen, late } as any
+    return { ...seen, heavy, strange } as any
   })
-  assert.equal(seen.late, 0, 'a website loads while the ride turns, and that makes it stutter')
+  assert.deepEqual(seen.heavy, [], 'all this waits until the visitor rests, or is halfway down')
+  assert.deepEqual(seen.strange, [], 'a wrong website flashes up on a screen')
   for (const slug of ['spacegrow', 'kali-house', 'dhuan']) {
     const { all, live, from, to } = seen[slug]
     assert.ok(live / all > 0.8, `${slug} is real for ${Math.round((live / all) * 100)}% of the time, and a picture for the rest`)
@@ -330,6 +370,213 @@ test('whoever scrolls on without stopping sees the real websites, from top to en
   }
   assert.deepEqual(page.wrong(), [])
   await page.close()
+})
+
+test('on a first visit too a website arrives without a stop', { skip: process.platform !== 'win32' || availableParallelism() < 8 }, async () => {
+  // a browser on Windows learns every kind of drawing the first time it meets it, up to half a second each. These are the slow ones the websites bring
+  const sights = `<style>i { position: absolute; top: 40px; width: 200px; height: 200px; border-radius: 30px; overflow: hidden }</style><svg width="0" height="0"><linearGradient id="g"><stop stop-color="red"/><stop offset="1" stop-color="blue"/></linearGradient></svg>
+    <i style="left: 0; background: linear-gradient(red, gold, lime, cyan, blue)"></i><i style="left: 220px; background: radial-gradient(red, blue); opacity: 0.5"></i><i style="left: 440px; background: teal; filter: blur(8px)"></i>
+    <i style="left: 660px"><svg viewBox="0 0 90 90"><path d="M9 9q30 70 70 0" fill="none" stroke="url(#g)" stroke-width="9"/><path d="M0 0h90l-40 60z" fill="url(#g)"/></svg></i><svg style="position: absolute; left: 880px; top: 40px" width="200" height="200"><path d="M0 0h190l-90 90z" fill="url(#g)" opacity="0.5"/></svg>`
+  const by = await browser('new')
+  await (await visit('/projects', laptop, { by })).close() // it has seen words and pictures, as every browser has
+  const page = await visit('/websites', laptop, { sights, by })
+  await wait(500)
+  const { longest, met } = await page.do(() => new Promise<{ longest: number; met: boolean }>((done) => {
+    let [start, last, longest, met] = [0, 0, 0, false]
+    const step = (now: number) => {
+      start ||= last ||= now
+      longest = Math.max(longest, now - last)
+      last = now
+      met ||= !!document.querySelector('.live-pane[data-here]:not([data-off]) [data-front]')
+      scrollTo({ top: ((now - start) / 1000) * innerHeight * 1.2, behavior: 'instant' }) // never resting, so nothing can be drawn ahead
+      if (now - start < 3500) requestAnimationFrame(step); else done({ longest, met })
+    }
+    requestAnimationFrame(step)
+  }))
+  assert.ok(met, 'no website came')
+  assert.ok(longest < 300, `everything stands still for ${Math.round(longest)} ms when the first website comes: a new kind of drawing, missing in light/sampler.svg?`)
+  assert.equal(await page.do(() => document.querySelector('.sampler')), null, 'the sampler stays on the page')
+  assert.deepEqual(page.wrong(), [])
+  await page.close()
+})
+
+test('the first website wakes up behind the title, unseen and as large as it will be, so the way to it is not the moment for that', async () => {
+  // SpaceGrow needs more than two seconds for its first drawings. It did not begin before the visitor stood in front of it, and stuttered under the first scroll
+  const page = await visit('/websites', laptop, { sights: '<script>let grew = 0; onresize = () => grew++; addEventListener("message", (e) => { if (e.data === "how") parent.postMessage({ how: [grew, innerWidth, innerHeight] }, "*") })</script>' })
+  const ask = (what: 'how' | 'drew') => page.do((what) => new Promise<any>((tell) => { addEventListener('message', (e) => { if (e.data?.[what] !== undefined) tell(e.data[what]) }); document.querySelector<HTMLIFrameElement>('.live [data-slug=spacegrow]')!.contentWindow!.postMessage(what, '*') }), what)
+  await page.until(() => document.querySelector('.live [data-draws]'), 'it does not draw itself')
+  assert.ok(await page.do(() => +getComputedStyle(document.querySelector('.live-pane')!).opacity) < 0.004, 'it can be seen behind the title')
+  await page.until(() => !document.querySelector('.live [data-draws]'), 'it draws on and on, and the ride needs the computer')
+  const drew = await ask('drew')
+  assert.ok(drew > 60, `it drew ${drew} pictures behind the title`)
+  await wait(400)
+  assert.ok(await ask('drew') - drew < 4, 'nobody sees it, and it still draws')
+  const [grew, ...size] = await ask('how')
+  assert.deepEqual(size, [1440, 900], 'it had another size behind the title')
+  assert.ok(grew < 2, `it laid itself out ${grew} times more behind the title`) // the browser may tell it the size of its dots a moment after it has begun
+  await jump(page, 'spacegrow')
+  await page.until(() => document.querySelector('.live-pane[data-here]:not([data-off]) [data-front]'), 'the website never came')
+  assert.deepEqual(await ask('how'), [grew, 1440, 900], 'it had to lay itself out again when the visitor came')
+  assert.deepEqual(page.wrong(), [])
+  await page.close()
+})
+
+test('on a sharp screen a website paints the dots that whoever steps inside sees of it, no more: in there it is sharp and its lists open where they belong, and it is never painted anew on the way', async () => {
+  const page = await visit('/websites', laptop, { by: await browser('sharp', '--force-device-scale-factor=2'), sights: '<script>addEventListener("message", (e) => { if (e.data === "size") parent.postMessage({ size: [innerWidth, innerHeight, devicePixelRatio, matchMedia("(min-width: 1440px)").matches] }, "*") })</script>' })
+  await page.tell('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 0, mobile: false }) // the two dots of the real screen
+  await page.tell('Page.navigate', { url: `${site}/websites?sharp` })
+  await page.until(() => location.search, 'never went there')
+  await page.ready()
+  assert.equal(await page.do(() => devicePixelRatio), 2)
+  await jump(page, 'kali-house')
+  await page.until(() => document.querySelector('.live-pane[data-here]:not([data-off]) [data-front]'), 'the website never came')
+  await wait(1200)
+  const look = async () => {
+    const { size: [width, height, dots, wide], left, top, shown, tall, gap } = await page.do(async () => {
+      const [frame, pane] = [document.querySelector<HTMLIFrameElement>('.live [data-front]')!, document.querySelector('.live-pane')!.getBoundingClientRect()]
+      const size = await new Promise<[number, number, number, boolean]>((tell) => { addEventListener('message', (e) => { if (e.data?.size) tell(e.data.size) }, { once: true }); frame.contentWindow!.postMessage('size', '*') })
+      const r = frame.getBoundingClientRect()
+      return { size, left: r.left * devicePixelRatio, top: r.top * devicePixelRatio, shown: pane.width * devicePixelRatio, tall: pane.height * devicePixelRatio, gap: Math.max(Math.abs(r.left - pane.left), Math.abs(r.right - pane.right), Math.abs(r.top - pane.top), Math.abs(r.bottom - pane.bottom)) }
+    })
+    assert.deepEqual([width, wide], [1440, true], 'its layout changed')
+    assert.ok(gap < 1, `it stands ${gap.toFixed(1)} dots beside its screen`)
+    return { height, painted: Math.round(width * dots), across: (width * dots) / shown, down: (height * dots) / tall, off: Math.max(...[left, top].map((n) => Math.abs(n - Math.round(n)))) }
+  }
+  const ride = await look()
+  assert.equal(ride.height, 900, 'its layout changed')
+  assert.ok(ride.across >= 1, `on the ride it paints only ${ride.across.toFixed(2)} dots for every one that is seen`)
+  // a browser that shows a website larger or smaller than it was painted opens its lists and calendars somewhere else
+  await page.do(() => document.querySelector<HTMLElement>('#live-kali-house')!.click())
+  await page.until(() => document.querySelector('.live[data-inside]'), 'no way in')
+  await wait(1800)
+  const { across, down, off, painted } = await look()
+  assert.ok(Math.abs(across - 1) < 0.002 && Math.abs(down - 1) < 0.002, `inside it paints ${across.toFixed(3)} by ${down.toFixed(3)} dots for every one that is seen`)
+  assert.ok(off < 0.02, `inside it stands ${off.toFixed(2)} of a dot beside the dots of the screen, so its letters are soft`)
+  assert.equal(painted, ride.painted, 'it is painted anew on the way in, and that is a stop')
+  await page.do(() => document.querySelector<HTMLElement>('.live-bar button')!.click())
+  await wait(1800)
+  assert.deepEqual(await look(), ride, 'it does not come back as it was')
+  assert.deepEqual(page.wrong(), [])
+  await page.close()
+})
+
+test('a website stands where the ride is, also after a jump: whoever comes back to one that was read to its end finds it at its top', async () => {
+  const page = await visit('/websites', laptop, { calm: true }) // with less motion a jump has no steps in between, in which it could still be told
+  const goes = (slug: string, end: boolean) => page.do(async (slug, end) => {
+    const later = (ms: number) => new Promise((next) => setTimeout(next, ms))
+    const stops = [...document.querySelectorAll<HTMLElement>('.stop')]
+    const i = stops.findIndex((e) => e.id === slug)
+    const gl = (window as any).stage.gl
+    const { render } = gl
+    let drawn = 0
+    gl.render = (...all: unknown[]) => { drawn++; render.apply(gl, all) }
+    scrollTo({ top: end ? stops[i + 1].offsetTop - innerHeight * 0.62 : stops[i].offsetTop, behavior: 'instant' })
+    for (let n = 0; n < 80 && !document.querySelector(`.live-pane[data-here]:not([data-off]) [data-front][data-slug=${slug}]`); n++) await later(100)
+    await later(1500) // meanwhile the next one is fetched
+    const turned = drawn > 0
+    drawn = 0
+    await later(400)
+    gl.render = render
+    const at = await new Promise<number>((tell) => { addEventListener('message', (e) => { if (typeof e.data === 'number') tell(e.data) }); document.querySelector<HTMLIFrameElement>('.live [data-front]')!.contentWindow!.postMessage('where', '*') })
+    return { at, turned, drawn }
+  }, slug, end)
+  const went = []
+  for (const [slug, end] of [['spacegrow', true], ['kali-house', true], ['spacegrow', false], ['kali-house', false]] as const) went.push(await goes(slug, end))
+  assert.deepEqual(went, [8100, 8100, 0, 0].map((at) => ({ at, turned: true, drawn: 0 })), 'the ride turns along, and then stands still behind the website')
+  assert.deepEqual(page.wrong(), [])
+  await page.close()
+})
+
+test('the flowers of the golden doors hang on their garland, and nothing stirs behind the doors while they are closed', async () => {
+  const page = await visit('/how', windows.at(-1)!, { flat: true })
+  await page.tell('Page.navigate', { url: `${site}/doors/index.html` })
+  await page.until(() => document.querySelector('.toran-flower'), 'no flowers')
+  const { stirs, loose } = await page.do(async () => {
+    const hero = document.querySelector('.hero')!
+    const stirs = document.getAnimations().filter((a) => a.playState === 'running' && hero.contains((a.effect as KeyframeEffect).target)).length
+    document.querySelector<HTMLElement>('#sealBtn')!.click()
+    const garland = document.querySelector<SVGPathElement>('#toranPath')!
+    const points = Array.from({ length: 400 }, (_, i) => garland.getPointAtLength((i / 399) * garland.getTotalLength()))
+    let loose = 0 // how far the top of a stem gets from the garland, in dots
+    for (let i = 0; i < 12; i++) {
+      await new Promise((next) => setTimeout(next, 200))
+      const { e, f } = garland.getScreenCTM()!
+      for (const stem of document.querySelectorAll<SVGLineElement>('.toran line')) {
+        const at = stem.getScreenCTM()!
+        loose = Math.max(loose, Math.min(...points.map((p) => Math.hypot(p.x + e - at.e, p.y + f - at.f))))
+      }
+    }
+    return { stirs, loose }
+  })
+  assert.ok(loose < 5, `a flower hangs ${Math.round(loose)} dots beside its garland`)
+  assert.equal(stirs, 0, 'things move behind the closed doors, where nobody sees them')
+  await page.close()
+})
+
+test('the golden doors open as the ride goes down, and shut again at the top', async () => {
+  const page = await visit('/how', laptop, { flat: true })
+  await page.do(async () => {
+    document.body.append(Object.assign(document.createElement('iframe'), { id: 'doors', src: '/doors/index.html', style: 'position:fixed;inset:0;width:100%;height:100%;z-index:99' }))
+    await new Promise<void>((come) => addEventListener('message', (e) => { if (e.data === 'ride') come() }))
+    await new Promise((next) => setTimeout(next, 300))
+  })
+  // until the page itself is there a picture of it turns round, and it begins the same way
+  const [real, picture] = await Promise.all([[Buffer.from((await page.tell('Page.captureScreenshot')).data, 'base64'), 1440, 900] as const, [readFileSync('public/websites/invitations-wide.webp'), 1024, 640] as const].map(([all, width, height]) => sharp(all).extract({ left: 0, top: 0, width, height }).resize(36, 22, { fit: 'fill' }).removeAlpha().raw().toBuffer()))
+  const off = real.reduce((sum, v, i) => sum + Math.abs(v - picture[i]), 0) / real.length
+  assert.ok(off < 8, `the picture and the page differ by ${off.toFixed(1)} of 255`)
+  const seen = await page.do(async () => {
+    const inner = document.querySelector<HTMLIFrameElement>('#doors')!.contentWindow!
+    const at = async (ride: number, ms: number) => {
+      inner.postMessage({ ride }, '*')
+      await new Promise((next) => setTimeout(next, ms))
+      return [0.25, 0.75].every((x) => inner.document.elementFromPoint(innerWidth * x, innerHeight * 0.3)?.closest('.curtain')) ? 'shut' : 'open'
+    }
+    const seen = [await at(0.5, 2600), await at(0, 1000)]
+    await at(0.5, 700) // and a quick visitor turns round before they are all the way open
+    return [...seen, await at(0, 2600), await at(1, 2600)]
+  })
+  assert.deepEqual(seen, ['open', 'shut', 'shut', 'open'])
+  await page.close()
+})
+
+test('a website on the ride moves with the finger, and has the computer to itself', async () => {
+  await Promise.all([laptop, phone].map(async (size) => {
+    const page = await visit('/websites', size)
+    await jump(page, 'spacegrow')
+    await page.until(() => document.querySelector('.live-pane[data-here]:not([data-off]) [data-front][data-slug=spacegrow]'), 'the website never came')
+    await page.do(() => scrollBy({ top: innerHeight * 0.7, behavior: 'instant' })) // far enough for a phone to fetch the next one
+    await page.do(() => scrollBy({ top: innerHeight * 2.6, behavior: 'instant' }))
+    await page.until(() => document.querySelector('.live iframe:not([data-front])'), 'the next website is not fetched ahead')
+    // its first picture can hold everything up for a second, so it draws that while the visitor rests, a second in all
+    await page.until(() => document.querySelector('.live iframe[data-draws]:not([data-front])'), 'the next website does not draw itself ahead')
+    await wait(2500)
+    const { slow, set, drew } = await page.do(async () => {
+      const later = (ms: number) => new Promise((next) => setTimeout(next, ms))
+      const seen: number[][] = []
+      const drew: number[] = []
+      const next = document.querySelector<HTMLIFrameElement>('.live iframe:not([data-front])')!
+      addEventListener('message', (e) => { if (typeof e.data === 'number') seen.push([performance.now(), e.data]); if (e.data?.drew) drew.push(e.data.drew) })
+      // nobody sees the set change behind a website that fills the eye, so it must not be drawn
+      const gl = (window as any).stage.gl
+      const { render } = gl
+      let set = 0
+      gl.render = (...all: unknown[]) => { set++; render.apply(gl, all) }
+      next.contentWindow!.postMessage('drew', '*')
+      const start = performance.now()
+      scrollBy({ top: 300, behavior: 'instant' })
+      await later(900)
+      next.contentWindow!.postMessage('drew', '*')
+      await later(100)
+      gl.render = render
+      const [from, to] = [seen[0][1], seen.at(-1)![1]]
+      return { slow: seen.find(([, y]) => y > from + (to - from) * 0.9)![0] - start, set, drew: drew[1] - drew[0] }
+    })
+    assert.ok(slow < 260, `at ${size}: the website is still on its way ${Math.round(slow)} ms after the finger`)
+    assert.equal(set, 0, `at ${size}: the set was drawn ${set} times behind the website`)
+    assert.ok(drew < 5, `at ${size}: the next website drew ${drew} pictures that nobody saw`)
+    assert.deepEqual(page.wrong(), [])
+    await page.close()
+  }))
 })
 
 test('without 3D the real websites still open', async () => {
@@ -445,10 +692,10 @@ test('a link for one shop leads to the plot with that name on it', async () => {
   assert.equal((await fetch(`${site}/for/%3Cb%3E`)).status, 404)
 })
 
-test('a page brings its own light along and not that of the pages it links to', async () => {
+test('a page brings its own light along, and the cat, and not that of the pages it links to', async () => {
   const page = await visit('/', laptop)
   await wait(1500)
-  assert.deepEqual(await page.do(() => performance.getEntriesByType('resource').map((r) => new URL(r.name).pathname).filter((p) => p.startsWith('/light/'))), ['/light/street.gz'])
+  assert.deepEqual(await page.do(() => performance.getEntriesByType('resource').map((r) => new URL(r.name).pathname).filter((p) => p.startsWith('/light/'))), ['/light/street.gz', '/light/cat.gz'])
   await page.close()
 })
 
@@ -521,10 +768,36 @@ test('everything is ready before the shutter opens, so the first walk is smooth'
     const page = await visit(path, laptop)
     const built = () => page.do(() => { const { programs, geometries } = (window as any).stage.cost; return { programs, geometries } })
     const was = await built()
+    // the shutter waits for every program. The street once had 30: two for each surface, and more for each way of using it
+    assert.ok(was.programs <= 12, `${path} needs ${was.programs} graphics programs`)
     await page.do(async () => { const end = document.documentElement.scrollHeight - innerHeight; for (let i = 0; i <= 60; i++) { scrollTo({ top: (end * i) / 60, behavior: 'instant' }); await new Promise((next) => setTimeout(next, 70)) } })
     assert.deepEqual(await built(), was, `${path} builds things while the visitor walks`)
+    // how sharp the picture is was settled before, from what this computer can draw in time
+    assert.ok(await page.do(() => (window as any).stage.cost.share < 0.51 || (window as any).stage.cost.blur <= 0.55), `${path} is too heavy for this computer, and nothing was done about it`)
     await page.close()
   }))
+})
+
+test('a slow moment on one page does not blur the next, and nothing is drawn behind the shutter', async () => {
+  const page = await visit('/', laptop)
+  // the fourth finds the street as soft as it gets: that one too stays behind
+  await page.do(async () => { const { stage } = window as any; for (let i = 0; i < 4; i++) { stage.slow = 40; await new Promise((next) => requestAnimationFrame(() => requestAnimationFrame(next))) } })
+  assert.ok(await page.do(() => (window as any).stage.cost.blur < 0.7), 'a slow computer gets no softer picture')
+  await page.do(() => {
+    const { stage } = window as any
+    const { scene } = stage.now
+    const { render } = stage.gl
+    ;(window as any).unseen = 0
+    stage.made.set = (name: string, set: any) => { (window as any).weighed = set.blur; return Map.prototype.set.call(stage.made, name, set) }
+    stage.gl.render = (...given: any[]) => { if (given[0] === scene && document.querySelector('.shutter:not([data-up])')) (window as any).unseen++; return render.apply(stage.gl, given) }
+    document.querySelector<HTMLElement>('a[href="/mall"]')!.click()
+  })
+  await page.until(() => location.pathname === '/mall' && (window as any).stage.has('market') && document.querySelector('.shutter[data-up]'), 'the mall never opened')
+  const { blur, share, weighed } = await page.do(() => ({ ...(window as any).stage.cost, weighed: (window as any).weighed }))
+  assert.ok(blur === 1 || share > 0.49, `the mall is drawn at ${blur} and could be sharper`)
+  assert.equal(blur, weighed, 'the mall is softer than this computer can draw it')
+  assert.ok(await page.do(() => (window as any).unseen < 3), 'the street is still drawn behind the shutter, while the mall is built')
+  await page.close()
 })
 
 test('a phone gets the street for little', async () => {

@@ -5,7 +5,7 @@ import { between, cat, CHARCOAL, idle, SIT, STAND, stride, walk } from '../scene
 import { Kit, random, type Point } from '../scene/kit.ts'
 import { LAMP, rod, tube, WARM } from '../scene/parts.ts'
 import { letters, painted, print } from '../scene/print.ts'
-import { air, soft } from '../scene/soft.ts'
+import { air, FILM, soft } from '../scene/soft.ts'
 import type { Frame, Thing } from '../scene/stage.ts'
 import { rickshaw } from '../scene/toys.ts'
 import { lines } from './lines.ts'
@@ -274,7 +274,7 @@ function kite(): Mover {
   const ribbon = (ink: string) => {
     const g = new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array((n + 1) * 6), 3))
     g.setIndex(Array.from({ length: n }, (_, i) => [i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 2, i * 2 + 1, i * 2 + 3]).flat())
-    const m = new Mesh(g, new ShaderMaterial({ uniforms: { ink: { value: new Color(ink) } }, vertexShader: 'void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'uniform vec3 ink;void main(){gl_FragColor=vec4(ink,1.);\n#include <colorspace_fragment>\n}', side: DoubleSide }))
+    const m = new Mesh(g, new ShaderMaterial({ uniforms: { ink: { value: new Color(ink) }, film: air.film }, vertexShader: 'void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'uniform vec3 ink;uniform float film;void main(){gl_FragColor=vec4(ink,1.);if(film>.5)gl_FragColor=sRGBTransferOETF(gl_FragColor);}', side: DoubleSide }))
     m.frustumCulled = false
     return m
   }
@@ -539,7 +539,7 @@ function finale(): Mover {
   }
   const g = new BufferGeometry().setAttribute('position', new BufferAttribute(at, 3)).setAttribute('seed', new BufferAttribute(seed, 2))
   const sparks = new Points(g, new ShaderMaterial({
-    uniforms: { time: air.time, x: { value: GAP * 6 }, size: { value: 1 }, show: { value: 0 } },
+    uniforms: { time: air.time, film: air.film, x: { value: GAP * 6 }, size: { value: 1 }, show: { value: 0 } },
     transparent: true, depthWrite: false, blending: AdditiveBlending,
     vertexShader: /* glsl */ `
       attribute vec2 seed;
@@ -561,14 +561,14 @@ function finale(): Mover {
         gl_PointSize = size * (.5 + seed.y) * 44. / gl_Position.w;
       }`,
     fragmentShader: /* glsl */ `
+      ${FILM}
       uniform float show;
       varying vec3 vInk;
       varying float vFade;
       void main() {
         float d = length(gl_PointCoord - .5) * 2.;
         gl_FragColor = vec4(vInk * (1.6 * exp(-d * d * 5.)) * vFade * show, 1.);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
+        gl_FragColor = filmed(gl_FragColor);
       }`,
   }))
   sparks.frustumCulled = false

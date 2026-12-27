@@ -112,18 +112,16 @@
     var count = Math.max(8, Math.round(len / step));
     var r = Math.max(5, Math.min(9, H * 0.075));
 
+    // every seventh hanging sways together: a hundred that move on their own keep the graphics card busy
+    var sway = [0, 1, 2, 3, 4, 5, 6].map(function (i) {
+      return g.appendChild(el('g', { 'class': 'toran-flower', style: 'animation-delay:' + (-i * 0.42).toFixed(2) + 's' }));
+    });
+
     for (var i = 0; i <= count; i++) {
       var pt = path.getPointAtLength((i / count) * len);
-      // NOTE: position lives on an outer <g> attribute; the CSS sway animation
-      // goes on an inner <g>, because a CSS transform would override the attribute.
-      var pos = el('g', {
+      var wrap = sway[i % 7].appendChild(el('g', {
         transform: 'translate(' + pt.x.toFixed(1) + ' ' + pt.y.toFixed(1) + ')'
-      });
-      var wrap = el('g', {
-        'class': 'toran-flower',
-        style: 'animation-delay:' + (-(i % 7) * 0.42).toFixed(2) + 's'
-      });
-      pos.appendChild(wrap);
+      }));
       if (i % 3 === 2) {
         // mango leaf
         wrap.appendChild(el('line', { x1: 0, y1: 0, x2: 0, y2: r, stroke: '#3F6B2B', 'stroke-width': 1.5 }));
@@ -140,7 +138,6 @@
         wrap.appendChild(el('circle', { cx: 0, cy: drop + r, r: r * 0.55, fill: '#FFD36A', opacity: 0.8 }));
         wrap.appendChild(el('circle', { cx: 0, cy: drop + r, r: r * 0.22, fill: '#C8551A' }));
       }
-      g.appendChild(pos);
     }
   }
 
@@ -194,6 +191,7 @@
      ───────────────────────────────────────────── */
   var curtain = $('#curtain');
   var opened = false;
+  var gone;
 
   function openCurtain(pressed) {
     if (opened) return;
@@ -204,17 +202,28 @@
     document.body.classList.add('is-open');
     $$('.reveal-h').forEach(function (n) { n.style.setProperty('--step', n.dataset.step || 1); });
     showersPetals(26);
-    setTimeout(function () { curtain.classList.add('is-gone'); }, 2200);
+    gone = setTimeout(function () { curtain.classList.add('is-gone'); }, 2200);
+  }
+
+  function shutCurtain() {
+    if (!opened) return;
+    opened = false;
+    clearTimeout(gone);
+    lockScroll();
+    curtain.classList.remove('is-gone');
+    void curtain.offsetWidth; // it has to be there again before it can move
+    curtain.classList.remove('is-open');
+    document.body.classList.remove('is-open');
   }
 
   $('#sealBtn').addEventListener('click', openCurtain);
 
-  // on the ride of the portfolio the doors open by scrolling, and then the page scrolls along
+  // on the ride of the portfolio the doors open by scrolling, then the page scrolls along, and at the top they shut again
   if (parent !== window) {
     document.documentElement.style.scrollbarWidth = 'none';
     addEventListener('message', function (e) {
       if (e.source !== parent || typeof e.data?.ride !== 'number') return;
-      if (e.data.ride > 0.06) openCurtain();
+      if (e.data.ride > 0.06) openCurtain(); else shutCurtain();
       if (opened) scrollTo({ top: Math.max(0, e.data.ride - 0.3) / 0.7 * (document.documentElement.scrollHeight - innerHeight), behavior: 'instant' });
     });
     addEventListener('load', function () { parent.postMessage('ride', '*'); });

@@ -1,36 +1,43 @@
 /** The street as it is shown: the set with its light, the sky and city behind it, the wet road, and all that moves. */
 import { Mesh, PerspectiveCamera, PlaneGeometry, RepeatWrapping, Scene, SRGBColorSpace, TextureLoader, Vector3, type Sprite } from 'three'
-import { halo, hit } from '../scene/bits.ts'
-import { fetchLight } from '../scene/light.ts'
+import { bit, halo, hit, PAINTED, swatches } from '../scene/bits.ts'
+import { built } from '../scene/built.ts'
+import { fetchCat, fur } from '../scene/cat.ts'
 import { city, sky, wetRoad } from '../scene/outside.ts'
 import { smooth } from '../scene/path.ts'
 import { painted } from '../scene/print.ts'
 import { air, soft } from '../scene/soft.ts'
 import type { Make, Thing } from '../scene/stage.ts'
-import { skyline } from './city.ts'
 import { label, movers, type Moment } from './moving.ts'
 import { along, arrive, climb, LENGTH } from './plan.ts'
-import street, { GAP, wide as half } from './set.ts'
+import { GAP, wide as half } from './set.ts'
 import { signs } from './shops.ts'
 import { stops } from './stops.ts'
 import { ask, rain, weather } from './weather.ts'
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
 
-const make: Make = async (go) => {
-  const pieces = street()
+const make: Make = async (go, soon) => {
   const [reel, bills] = ['reel', 'posters'].map((name) => new TextureLoader().load(`/websites/${name}.webp`)) // may arrive later: they hang three shops down the road
-  const light = await fetchLight('street', pieces)
   reel.colorSpace = bills.colorSpace = SRGBColorSpace
   reel.wrapT = RepeatWrapping
   reel.anisotropy = bills.anisotropy = 4
   const scene = new Scene()
   const camera = new PerspectiveCamera(35, 1, 0.5, 400)
-  const { road: ground, ...rest } = pieces
-  const { road, reflect, resize } = wetRoad(ground.geometry(light?.road))
+  const { road, reflect, resize } = wetRoad(bit)
   const paint = soft({ baked: true, both: true })
-  scene.add(sky(), city(skyline().geometry()), road)
-  for (const [name, kit] of Object.entries(rest)) scene.add(new Mesh(kit.geometry(light?.[name]), paint))
+  const [towers, falling] = [city(bit), rain()]
+  // whatever works on its own starts now: the graphics card on the surfaces, the helper on the shops. The rest is made meanwhile
+  const beyond = [sky(), towers, road, falling]
+  soon(...beyond, new Mesh(bit, paint), halo([0, 0, 0], '#ffffff', 1, 1), ...swatches({}, PAINTED, fur(9)))
+  scene.add(...beyond)
+  const shapes = built('street')
+  await fetchCat()
+
+  const moving = movers(reel, bills)
+  const moved = moving.flatMap((m) => m.objects)
+  soon(...moved)
+  scene.add(...moved)
 
   for (const { stop, text, at, size, ink, shade, glow = 0.62 } of signs) {
     const sign = new Mesh(new PlaneGeometry(...size), soft({ picture: painted(text, 1024, Math.round((1024 * size[1]) / size[0]), { ink, shade }), tinted: false, clear: true, glow }))
@@ -42,10 +49,6 @@ const make: Make = async (go) => {
     s.position.set(x, 0.87, 0.75 + 0.45)
     scene.add(s)
   }
-  for (const kit of Object.values(rest)) for (const l of kit.lamps) if (!l.across) scene.add(halo(l.at, l.color, Math.min(3.4, 0.35 + Math.sqrt(l.power) * 0.62), Math.min(0.7, 0.14 + l.power * 0.022)))
-
-  const moving = movers(reel, bills)
-  for (const m of moving) if (m.objects.length) scene.add(...m.objects)
 
   // the shops: the light goes up under the mouse, a click walks in
   const things: Thing[] = moving.flatMap((m) => m.things ?? [])
@@ -62,9 +65,14 @@ const make: Make = async (go) => {
   })
   for (const t of things) scene.add(t.hit)
 
-  const falling = rain()
   ask()
-  scene.add(falling)
+  const { road: ground, towers: far, ...rest } = await shapes
+  road.geometry = ground.geometry
+  towers.geometry = far.geometry
+  for (const { geometry, lamps } of Object.values(rest)) {
+    scene.add(new Mesh(geometry, paint))
+    for (const l of lamps) if (!l.across) scene.add(halo(l.at, l.color, Math.min(3.4, 0.35 + Math.sqrt(l.power) * 0.62), Math.min(0.7, 0.14 + l.power * 0.022)))
+  }
   const glows = scene.children.filter((o) => (o as Sprite).isSprite) as Sprite[]
   let bright = -1
 

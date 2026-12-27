@@ -1,10 +1,10 @@
 /** The merry-go-round on show: six websites that turn to face the visitor. The one in front is the real, running website, laid over its screen (Live.tsx). */
 import { BoxGeometry, Color, Group, ImageBitmapLoader, LinearMipmapLinearFilter, Mesh, PerspectiveCamera, PlaneGeometry, Scene, SphereGeometry, SRGBColorSpace, Texture, TextureLoader, Vector3, type ShaderMaterial } from 'three'
 import { sites } from '@/lib/projects'
-import { halo, hit, kit, turns } from '../scene/bits.ts'
-import { cat, CHARCOAL, GINGER, LEAP, SILVER } from '../scene/cat.ts'
+import { bit, halo, hit, kit, PAINTED, swatches, turns } from '../scene/bits.ts'
+import { built } from '../scene/built.ts'
+import { cat, CHARCOAL, fetchCat, fur, GINGER, LEAP, SILVER } from '../scene/cat.ts'
 import { Kit, type Point } from '../scene/kit.ts'
-import { fetchLight } from '../scene/light.ts'
 import { sky, wetRoad } from '../scene/outside.ts'
 import { LAMP, rod, WARM } from '../scene/parts.ts'
 import { air, soft } from '../scene/soft.ts'
@@ -13,14 +13,23 @@ import { rickshaw } from '../scene/toys.ts'
 import { moods, spill } from './moods.ts'
 import { pin, ride as talk } from './now.ts'
 import { arrive, leave, LENGTH, read, SEATS, turned } from './plan.ts'
-import websites, { FAR } from './set.ts'
+import { FAR } from './set.ts'
 
 const TAU = Math.PI * 2
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
 const SAY = { cat: ['Meow. Faster!', 'Again! Again!', 'I was here first.'], auto: ['Meter chalu hai.', 'One round only. No Bandra.', 'Return khali, extra lagega.'] }
 
-/** Width, height and middle of a screen, in metres, and the size of the website on it in dots. */
+/** Width, height and middle of a screen, in metres, and the size of the website on it in dots, for letters of the usual 16. */
 const SCREEN = { wide: { w: 5.6, h: 3.5, y: 2.72, dots: [1440, 900] }, tall: { w: 2.4, h: 3.69, y: 2.62, dots: [390, 600] } }
+
+/** Whether a frame can be told to paint fewer dots: there "zoom" reaches into it, as it does in Edge and Chrome. */
+function zooms() {
+  const frame = document.body.appendChild(document.createElement('iframe'))
+  frame.style.cssText = 'position: fixed; visibility: hidden; zoom: 0.5'
+  const { innerWidth, devicePixelRatio: dots } = frame.contentWindow! // asked for its width, it takes its size
+  frame.remove()
+  return innerWidth > 0 && dots < devicePixelRatio * 0.9
+}
 
 /** Six framed screens, all wide or all tall, with their bulbs. */
 function screens(tall: boolean, reel: Texture) {
@@ -53,8 +62,7 @@ function screens(tall: boolean, reel: Texture) {
     for (let s = 0; s < across; s++) bulb(0.5 - s / across, -0.5)
     for (let s = 0; s < down; s++) bulb(-0.5, s / down - 0.5)
 
-    const face = new Mesh(new PlaneGeometry(w, h), soft({ picture: reel, tinted: false, glow: 0.9 }))
-    face.material.toneMapped = false // a website keeps its own colours
+    const face = new Mesh(new PlaneGeometry(w, h), soft({ picture: reel, tinted: false, glow: 0.9, own: true }))
     face.geometry.translate(0, y, 0)
     face.position.set(...spot.at)
     face.rotation.y = a
@@ -63,12 +71,12 @@ function screens(tall: boolean, reel: Texture) {
   const shine = lights.map((k) => new Mesh(k.geometry(), soft()))
   all.add(new Mesh(wood.geometry(), soft({ both: true, lamps: [[[2.5, 5.2, FAR + 5], WARM, 26], [[-4, 4.6, FAR + 3], LAMP, 12]] })), ...shine, ...faces)
 
-  // the still picture of the reel until the real film is here
+  // the first pages out of the reel, until the film is here
   const films: (Texture | undefined)[] = []
   const view = (film: Texture) => { const { width, height } = film.image as { width: number; height: number }; return Math.min(1, ((h / w) * width) / height) }
   const crop = (i: number) => faces[i].material.uniforms.crop.value as number[]
-  for (let i = 0; i < SEATS; i++) crop(i).splice(0, 4, ...(tall ? [0.32, 1 / 6, 0.34, 1 - (i + 1) / 6] : [1, 1 / 6, 0, 1 - (i + 1) / 6]))
-  const loader = new ImageBitmapLoader().setOptions({ imageOrientation: 'flipY', premultiplyAlpha: 'none' })
+  for (let i = 0; i < SEATS; i++) crop(i).splice(0, 4, 1, 1 / SEATS, 0, 1 - (i + 1) / SEATS)
+  const loader = new ImageBitmapLoader().setOptions({ premultiplyAlpha: 'none' }) // as it is, from the top down: turning it over holds the page up
   const fetchFilm = async (i: number) => {
     const t = new Texture(await loader.loadAsync(`/websites/${sites[i].slug}-${tall ? 'tall' : 'wide'}.webp`))
     t.flipY = false
@@ -78,18 +86,25 @@ function screens(tall: boolean, reel: Texture) {
     t.needsUpdate = true
     films[i] = t
   }
-  // one after the other, the first one first, so nothing else on the page has to wait
-  ;(async () => { for (let i = 0; i < SEATS; i++) await fetchFilm(i).catch(() => {}) })()
+  const asked = new Set<number>()
+  let fresh = false
 
   return {
     all,
+    /** a new film has come, to be shown in the next picture */
+    get fresh() { return fresh },
+    /** Fetches the film of this website, and of so many `more` after it. */
+    near(seat: number, more: number) {
+      for (let i = seat; i <= seat + more && i < SEATS; i++) if (!asked.has(i)) { asked.add(i); fetchFilm(i).then(() => { fresh = true }, () => {}) }
+    },
     /** `at` is how far down each website is, `front` which seat faces the visitor */
     frame(time: number, front: number, at: (seat: number) => number) {
+      fresh = false
       shine.forEach((m, i) => { m.material.uniforms.power.value = 0.42 + 0.75 * Math.max(0, Math.sin(time * 3.2 - (i * TAU) / 3)) })
       faces.forEach((f, i) => {
         const film = films[i]
         if (film && f.material.uniforms.picture.value !== film) f.material.uniforms.picture.value = film
-        if (film) { const part = view(film); crop(i).splice(0, 4, 1, part, 0, (1 - part) * (1 - at(i))) }
+        if (film) { const part = view(film); crop(i).splice(0, 4, 1, -part, 0, part + (1 - part) * at(i)) }
         const off = Math.abs(((i - front + SEATS * 1.5) % SEATS) - SEATS / 2)
         f.material.uniforms.glow.value = mix(0.94, 0.22, Math.min(1, off))
       })
@@ -97,22 +112,25 @@ function screens(tall: boolean, reel: Texture) {
   }
 }
 
-const make: Make = async (go) => {
-  const pieces = websites()
-  const reel = new TextureLoader().load('/websites/reel.webp')
-  reel.colorSpace = SRGBColorSpace
-  const light = await fetchLight('websites', pieces)
+const make: Make = async (go, soon) => {
+  const narrow = innerWidth / innerHeight <= 0.9
+  /** The first page of every website, one below the other. */
+  const reel = (tall: boolean) => { const t = new TextureLoader().load(tall ? '/websites/reel-tall.webp' : '/websites/reel.webp'); t.colorSpace = SRGBColorSpace; return t }
+  const pages = reel(narrow)
   const scene = new Scene()
   const camera = new PerspectiveCamera(35, 1, 0.5, 120)
-  const { road, reflect, resize } = wetRoad(pieces.floor.geometry(light?.floor), 1)
+  const { road, reflect, resize } = wetRoad(bit, 1)
   const paint = soft({ baked: true, both: true })
   const ride = new Group()
-  ride.add(new Mesh(pieces.ride.geometry(light?.ride), paint))
   const dust = spill()
   // the light a screen throws round itself
   const shine = halo([0, 2.7, FAR - 0.5], '#ffffff', 13, 1)
-  scene.add(sky(), road, new Mesh(pieces.hall.geometry(light?.hall), paint), ride, shine, dust.points)
-  for (const l of pieces.hall.lamps) scene.add(halo(l.at, l.color, 2.1, 0.3))
+  // whatever works on its own starts now: the graphics card on the surfaces, the helper on the hall. The rest is made meanwhile
+  const around = [sky(), road, shine, dust.points]
+  soon(...around, new Mesh(bit, paint), ...swatches({}, PAINTED, fur(1)))
+  scene.add(...around, ride)
+  const shapes = built('websites')
+  await fetchCat()
 
   // cats and autos instead of horses
   const things: Thing[] = []
@@ -136,7 +154,7 @@ const make: Make = async (go) => {
     return m
   })
 
-  const made: Partial<Record<'wide' | 'tall', ReturnType<typeof screens>>> = {}
+  const made: Partial<Record<'wide' | 'tall', ReturnType<typeof screens>>> = { [narrow ? 'tall' : 'wide']: screens(narrow, pages) }
   let shown: ReturnType<typeof screens> | undefined
   let wide = true
   let front = 0
@@ -152,15 +170,19 @@ const make: Make = async (go) => {
     })
   })
   const base = { w: 1, h: 1 }
+  const fewer = zooms()
   // where a screen stands in the window: under the bar, over the line of names, up to the right edge of the page
   const place = { x: 0, y: 0, d: 8 }
-  let [inside, seat, calmFor, tallness, sent, was] = [0, -2, 0, 900, -1, 0]
-  const ink = new Color()
+  let dots = [0, 0]
+  let [full, scale] = [0, 1] // how high the screen is for whoever steps inside, and how large the website is on it
+  let [inside, seat, calmFor, resting, tallness, sent, was] = [0, -2, 0, 0, 900, -1, 0]
+  const [ink, to] = [new Color(), new Color()]
   /** How far the camera is from a screen that takes up `px` dots of the window's height. */
   const distance = (px: number, high: number) => (high * base.h) / px / 2 / Math.tan((camera.fov * Math.PI) / 360)
-  /** Puts the real website on the front screen, dot for dot. */
+  const whole = (n: number) => Math.round(n * devicePixelRatio) / devicePixelRatio
+  /** Puts the real website on the front screen. */
   const lay = (pane: HTMLElement, i: number) => {
-    const { w, h, y, dots } = SCREEN[wide ? 'wide' : 'tall']
+    const { w, h, y } = SCREEN[wide ? 'wide' : 'tall']
     ride.updateMatrixWorld()
     camera.updateMatrixWorld()
     const a = (i * TAU) / SEATS
@@ -168,15 +190,25 @@ const make: Make = async (go) => {
       const p = new Vector3((u * w) / 2, y + (v * h) / 2, FAR + 0.004).applyAxisAngle(new Vector3(0, 1, 0), a).applyMatrix4(ride.matrixWorld).project(camera)
       return [(p.x * 0.5 + 0.5) * base.w, (0.5 - p.y * 0.5) * base.h]
     })
-    // inside, the website goes on down to the end of the window
-    const down = inside === 1 ? Math.max(dots[1], Math.floor((base.h - corners[0][1]) / ((corners[1][0] - corners[0][0]) / dots[0]))) : dots[1]
-    Object.assign(pane.style, { width: `${dots[0]}px`, height: `${down}px`, transform: pin(dots[0], dots[1], corners) })
+    let [down, to] = [dots[1], pin(dots[0], dots[1], corners)]
+    if (inside === 1) {
+      // exactly as large as it is painted, on whole dots of the screen, and down to the end of the window
+      const [x, y] = [whole((corners[0][0] + corners[1][0] - dots[0] * scale) / 2), whole(corners[0][1])]
+      down = Math.max(dots[1], Math.floor((base.h - y) / scale))
+      to = `matrix(${scale}, 0, 0, ${scale}, ${x}, ${y})`
+    }
+    Object.assign(pane.style, { width: `${dots[0]}px`, height: `${down}px`, transform: to })
   }
   const [eye, look] = [new Vector3(), new Vector3()]
   let idle = 0
   let rested = false
   let sway = 1
-  let easy = false
+  let halt = false // the set stands still behind a website
+  let laid = false
+  const { floor, hall, ride: deck } = await shapes
+  road.geometry = floor.geometry
+  ride.add(new Mesh(deck.geometry, paint))
+  scene.add(new Mesh(hall.geometry, paint), ...hall.lamps.map((l) => halo(l.at, l.color, 2.1, 0.3)))
   return {
     scene,
     camera,
@@ -192,20 +224,29 @@ const make: Make = async (go) => {
       // with its frame it reaches from beside the words to the edge of the page
       const [across, down] = [screen.w + 0.36, screen.h + 0.36]
       const metre = Math.min((end - top) / down, (wide ? w - 2 * side - words - Math.max(28, w * 0.024) : w - side) / across)
+      // a visitor who asks for larger letters gets them on every website too, and with them the room to fit: SpaceGrow's top bar lost its last button
+      const letters = talk.pane ? parseFloat(getComputedStyle(talk.pane).fontSize) : 16
+      dots = screen.dots.map((n) => Math.round(n * Math.max(1, letters / 16)))
+      // inside, the screen fills the window below the bar
+      full = Math.min(h - 64 - (wide ? 20 : 8), ((w - (wide ? 40 : 0)) * screen.h) / screen.w)
+      const step = (wide ? 8 : 1) / devicePixelRatio // 8 dots across are 5 down: both sides come out whole
+      scale = (Math.ceil((full * screen.w) / screen.h / step) * step) / dots[0]
+      // a website paints the dots that whoever steps inside sees of it: with those of the whole window its own 3D painted up to three times as many as are seen, all in the time of the ride. Shown larger or smaller than it is painted, its letters are soft in there and its lists and calendars open in the wrong place. Painting it anew on the way in is a stop
+      if (talk.pane) { talk.pane.style.setProperty('--dots', `${wide && fewer ? scale : 1}`); Object.assign(talk.pane.style, { width: `${dots[0]}px`, height: `${dots[1]}px` }) } // from the start, or the first website has to lay itself out again when the visitor comes
       Object.assign(place, { x: wide ? w - side - (metre * across) / 2 : w / 2, y: (top + end) / 2, d: distance(metre * screen.h, screen.h) })
-      rested = false
+      rested = laid = false
       const kind = wide ? 'wide' : 'tall'
       if (shown !== made[kind] || !shown) {
         if (shown) ride.remove(shown.all)
         inside = 0
-        shown = made[kind] ??= screens(!wide, reel)
+        shown = made[kind] ??= screens(!wide, reel(!wide))
         ride.add(shown.all)
         for (const t of things.slice(SEATS)) t.hit.scale.x = wide ? 5.6 : 2.4
       }
       resize(w, h)
     },
     rest: () => rested && talk.inside,
-    easy: () => easy,
+    pace: () => (halt ? 0 : Math.max(sway, 1e-3)),
     frame({ walk, time, dt, mouse }) {
       const s = walk * LENGTH
       const [near, away] = [arrive(s), leave(s)]
@@ -223,6 +264,7 @@ const make: Make = async (go) => {
       const near1 = Math.round(front)
       const still = far < 0.35 && Math.abs(front - near1) < 0.012
       calmFor = still && (!dt || Math.abs(s - was) <= dt * 2.5) ? calmFor + (dt || 1) : 0
+      resting = Math.abs(s - was) < 1e-4 ? resting + (dt || 1) : 0
       was = s
       const now = calmFor > 0.08 ? near1 : near < 0.1 && dt ? -1 : seat
       if (now !== seat) { seat = now; sent = -1; talk.turn(seat) }
@@ -230,12 +272,14 @@ const make: Make = async (go) => {
       inside = !dt || Math.abs(goal - inside) < 0.0015 ? goal : inside + (goal - inside) * (1 - Math.exp(-dt * 6.5))
       const mood = moods[sites[near1].slug]
       const here = 1 - Math.min(1, far + Math.abs(front - near1) * 4)
-      ink.lerp(new Color(mood.ink), 1 - Math.exp(-(dt || 1) * 5))
+      ink.lerp(to.set(mood.ink), 1 - Math.exp(-(dt || 1) * 9))
       air.hall.value.set('#0c1424').lerp(ink, 0.16 * here)
       shine.material.color.copy(ink).multiplyScalar(0.5 * here * (1 - inside))
-      dust.frame(time, sites[near1].slug, here * (1 - inside), tallness)
+      dust.frame(time, dt, sites[near1].slug, here * (1 - inside), tallness)
       idle = far > 0.98 ? (idle + dt * 0.16) % TAU : idle
       ride.rotation.y = -(front / SEATS) * TAU - idle * (away > 0 ? away : 1 - near)
+      const film = shown!.fresh
+      shown!.near(Math.max(0, seat), seat < 0 && wide ? 1 : 0)
       shown!.frame(time, front, (i) => read(i, s))
       // the house lights go down for the film
       paint.uniforms.power.value = mix(mix(0.62, 0.24, here), 1, far)
@@ -243,15 +287,16 @@ const make: Make = async (go) => {
 
       // a step back while the next one comes round
       const pull = Math.sin((front % 1) * Math.PI)
-      const { y, h, w } = SCREEN[wide ? 'wide' : 'tall']
-      // inside, the screen fills the window below the bar
-      const full = Math.min(base.h - 64 - (wide ? 20 : 8), ((base.w - (wide ? 40 : 0)) * h) / w)
+      const { y, h } = SCREEN[wide ? 'wide' : 'tall']
       const d = mix(place.d, distance(full, h), inside)
-      // the camera stands still in front of a real website, which is then the only thing that has to run smoothly
-      const real = seat >= 0 && still && !!talk.pane?.hasAttribute('data-here')
-      sway += ((real ? 0 : 1) - sway) * (1 - Math.exp(-dt * 5))
+      // the real website, by its name: the page puts it to the front a moment after the ride has turned to it, and until then the last one is still there
+      const { pane } = talk
+      const website = seat < 0 ? undefined : pane?.querySelector<HTMLIFrameElement>(`[data-front][data-slug=${sites[seat].slug}]`)
+      // the camera stands still in front of it, so it is the only thing that has to run smoothly
+      const real = !!website && still && !!pane?.hasAttribute('data-here')
+      sway += (Number(!real) - sway) * (dt ? 1 - Math.exp(-dt * 9) : 1)
       if (sway < 0.004) sway = 0
-      easy = real && !sway && (inside === 0 || inside === 1)
+      halt = real && !sway && !film && (inside === 0 || inside === 1)
       const free = (1 - inside) * sway
       eye.set(mouse.x * 0.5 * free, y + mouse.y * 0.18 * free, FAR + d + pull * 2.3)
       look.set(0, y, 0)
@@ -261,17 +306,19 @@ const make: Make = async (go) => {
       camera.lookAt(look)
       camera.setViewOffset(base.w, base.h, mix(mix(base.w / 2 - place.x, 0, inside), wide ? -base.w * 0.17 : 0, far), mix(mix(base.h / 2 - place.y, base.h / 2 - 64 - full / 2, inside), wide ? 0 : base.h * 0.14, far), base.w, base.h)
 
-      // the real website goes where its screen is, and as far down as the visitor has scrolled
-      const { pane } = talk
+      talk.rests = (real || seat < 0) && resting > 0.4 && !talk.inside
+      // it goes where its screen is, and as far down as the visitor has scrolled
       if (pane) {
-        const on = seat >= 0 && Math.abs(front - seat) < 0.02 && far < 0.6
+        const on = !!website && Math.abs(front - seat) < 0.02 && far < 0.6
         if (pane.hasAttribute('data-off') === on) pane.toggleAttribute('data-off', !on)
         if (on) {
-          lay(pane, seat)
+          if (!halt || !laid) lay(pane, seat)
+          laid = halt
           talk.at = read(seat, s)
-          if (talk.at > 0.5) talk.half(seat)
+          // whatever holds the computer up waits until the visitor rests, or is halfway down; a phone waits longer, for not everybody goes on
+          if (real && inside === 0 && (talk.at > (wide ? 0.5 : 0.8) || (resting > 0.25 && (wide || talk.at > 0.5)))) { talk.calm(seat); shown!.near(seat, wide ? 2 : 1) } // a wide window shows the one after the next too, while the ride turns
           if (talk.inside) sent = -1 // its own scrolling counts in there; back outside it follows the ride again
-          else if (talk.at !== sent) { sent = talk.at; pane.querySelector<HTMLIFrameElement>('iframe[data-front]')?.contentWindow?.postMessage({ ride: sent }, '*') }
+          else if (talk.at !== sent) { sent = talk.at; website.contentWindow?.postMessage({ ride: sent }, '*') }
         }
       }
       rested = inside === 1 // nothing moves out here any more: the website gets the whole computer

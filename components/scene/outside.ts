@@ -8,7 +8,6 @@ export function sky() {
   const g = new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 1, 3, -1, 1, -1, 3, 1]), 3))
   const mesh = new Mesh(g, new ShaderMaterial({
     uniforms: { ...air },
-    depthTest: false,
     depthWrite: false,
     vertexShader: /* glsl */ `
       varying vec3 vWay;
@@ -45,7 +44,7 @@ export function sky() {
       }`,
   }))
   mesh.frustumCulled = false
-  mesh.renderOrder = -100
+  mesh.renderOrder = 100 // after everything solid, so only the sky that can be seen is painted
   return mesh
 }
 
@@ -174,9 +173,11 @@ export function wetRoad(geometry: BufferGeometry, glossy = 0) {
     seen.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(below.projectionMatrix).multiply(below.matrixWorldInverse)
     const shown = [road, ...hide].filter((o) => o.visible)
     for (const o of shown) o.visible = false
+    air.film.value = 0
     gl.setRenderTarget(picture)
     gl.render(scene, below as Camera)
     gl.setRenderTarget(null)
+    air.film.value = 1
     for (const o of shown) o.visible = true
   }
   const resize = (w: number, h: number) => {

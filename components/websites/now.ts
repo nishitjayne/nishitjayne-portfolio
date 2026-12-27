@@ -4,13 +4,15 @@ export const ride = {
   seat: -1,
   /** the visitor walked into the screen */
   inside: false,
+  /** the visitor stands still, in front of a website or of the title, so nobody notices when the computer is busy for a moment */
+  rests: false,
   /** the box the real website is in. The ride keeps it exactly on the front screen */
   pane: null as HTMLElement | null,
   /** how far down the front website is, 0 to 1 */
   at: 0,
   turn: (_seat: number) => {},
-  /** the visitor is halfway down this one */
-  half: (_seat: number) => {},
+  /** the visitor rests at this one, or is well down it: the moment for everything that holds the computer up, such as loading the next one */
+  calm: (_seat: number) => {},
   step: () => {},
 }
 

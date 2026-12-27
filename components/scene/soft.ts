@@ -3,7 +3,7 @@
  * prepare: surfaces show light that was worked out beforehand (scripts/bake.ts), and moving things get a simple
  * version of the same light. The far end of the street fades into exactly the sky behind it.
  */
-import { Color, DataTexture, DoubleSide, FrontSide, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, ShaderMaterial, Vector3, type Texture } from 'three'
+import { Color, DataTexture, DoubleSide, FrontSide, GLSL3, LinearFilter, LinearMipmapLinearFilter, RawShaderMaterial, RepeatWrapping, Vector3, type Texture } from 'three'
 import { random, type Point } from './kit.ts'
 import { LAMP_MAX, SKY_MAX } from './light.ts'
 
@@ -11,24 +11,29 @@ import { LAMP_MAX, SKY_MAX } from './light.ts'
 function grain() {
   const n = 256
   const rnd = random(77)
+  const ease = (t: number) => t * t * (3 - 2 * t)
   const layer = (across: number, down: number) => {
     const dots = Array.from({ length: across * down }, rnd)
-    const ease = (t: number) => t * t * (3 - 2 * t)
-    return (x: number, y: number) => {
-      const [u, v] = [(x / n) * across, (y / n) * down]
-      const [i, j] = [Math.floor(u), Math.floor(v)]
-      const [s, t] = [ease(u - i), ease(v - j)]
-      const at = (a: number, b: number) => dots[(b % down) * across + (a % across)]
-      return (at(i, j) * (1 - s) + at(i + 1, j) * s) * (1 - t) + (at(i, j + 1) * (1 - s) + at(i + 1, j + 1) * s) * t
+    const out = new Float64Array(n * n)
+    for (let y = 0; y < n; y++) {
+      const v = (y / n) * down
+      const j = Math.floor(v)
+      const [t, row, below] = [ease(v - j), j * across, ((j + 1) % down) * across]
+      for (let x = 0; x < n; x++) {
+        const u = (x / n) * across
+        const i = Math.floor(u), s = ease(u - i), next = (i + 1) % across
+        out[y * n + x] = (dots[row + i] * (1 - s) + dots[row + next] * s) * (1 - t) + (dots[below + i] * (1 - s) + dots[below + next] * s) * t
+      }
     }
+    return out
   }
   const [fine, finer, finest, broad, broader, long, longer] = [layer(32, 32), layer(64, 64), layer(128, 128), layer(8, 8), layer(16, 16), layer(64, 4), layer(128, 8)]
   const data = new Uint8Array(n * n * 4)
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-    data.set([
-      255 * (fine(x, y) * 0.4 + finer(x, y) * 0.35 + finest(x, y) * 0.25),
-      255 * (broad(x, y) * 0.62 + broader(x, y) * 0.28 + finer(x, y) * 0.1),
-      255 * (long(x, y) * 0.6 + longer(x, y) * 0.4), 255], (y * n + x) * 4)
+  for (let i = 0; i < n * n; i++) {
+    data[i * 4] = 255 * (fine[i] * 0.4 + finer[i] * 0.35 + finest[i] * 0.25)
+    data[i * 4 + 1] = 255 * (broad[i] * 0.62 + broader[i] * 0.28 + finer[i] * 0.1)
+    data[i * 4 + 2] = 255 * (long[i] * 0.6 + longer[i] * 0.4)
+    data[i * 4 + 3] = 255
   }
   const t = new DataTexture(data, n, n)
   t.wrapS = t.wrapT = RepeatWrapping
@@ -55,6 +60,7 @@ export const air = {
   dim: { value: 1 }, // how much of their light the lamps further off keep
   lift: { value: new Vector3(0, 0, 0) }, // the building the mouse is on, from x to x, and how much brighter it is
   near: { value: 0.0075 }, // how quickly things fade with distance
+  film: { value: 1 }, // 1 for the screen, 0 while the reflection is taken
 }
 export const wake = () => { air.grain.value ??= grain() }
 
@@ -76,6 +82,16 @@ export const SKY = /* glsl */ `
   }
 `
 
+/**
+ * From light to the numbers a screen wants: the film curve, then the steps of the screen. The reflection stays plain light.
+ * three.js can do this too, but with a second program for every surface, and the shutter waits for every program.
+ */
+export const FILM = /* glsl */ `
+  #include <tonemapping_pars_fragment>
+  uniform float film;
+  vec4 filmed(vec4 c) { return film > .5 ? sRGBTransferOETF(vec4(ACESFilmicToneMapping(c.rgb), c.a)) : c; }
+`
+
 const HEAD = /* glsl */ `
   uniform sampler2D grain;
   uniform float time;
@@ -94,42 +110,56 @@ const HEAD = /* glsl */ `
     return (1. - .72 * day) * mix(dim, 1., exp(-d * d)) * (1. + lift.z * step(lift.x, x) * step(x, lift.y));
   }
   ${SKY}
+  ${FILM}
   /** Fades far things into the air behind them. */
   vec3 air(vec3 c, vec3 at) {
     vec3 d = at - cameraPosition;
     float far = length(d);
-    vec3 behind = mix(skyAt(normalize(vec3(d.x, max(d.y, 0.) * .6 + far * .05, d.z))), hall, indoors);
+    vec3 behind = hall;
+    if (indoors < .5) behind = skyAt(normalize(vec3(d.x, max(d.y, 0.) * .6 + far * .05, d.z)));
     return mix(behind, c, exp(-pow(far * near, 1.7)));
   }
 `
 
-/** The last step for everything that reaches the screen: darker corners, a breath of film grain, then the film curve. */
+/** The last step for everything that reaches the screen: a breath of film grain, then the film. */
 export const FINISH = /* glsl */ `
-  #ifdef TONE_MAPPING
-    gl_FragColor.rgb *= 1. + (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) * .05;
-  #endif
-  #include <tonemapping_fragment>
-  #include <colorspace_fragment>
+  if (film > .5) gl_FragColor.rgb *= 1. + (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) * .05;
+  gl_FragColor = filmed(gl_FragColor);
 `
 
-const VERTEX = /* glsl */ `
-  attribute vec4 tint;
-  attribute vec4 light;
+/** What the corners of a surface tell its dots. A surface without paint or without baked light has nothing to say about them. */
+const TOLD = /* glsl */ `
+  #ifdef TINTED
+    varying vec3 vTint;
+    varying float vKind;
+  #endif
+  #ifdef BAKED
+    varying vec3 vLamp;
+    varying float vSky;
+  #endif
   #ifdef BONES
-    attribute vec4 bone;
-    attribute vec4 hold;
-    uniform mat4 bones[BONES];
     varying float vLayer;
     varying vec3 vOwn;
   #endif
-  uniform float time;
   varying vec3 vAt;
   varying vec3 vFace;
-  varying vec3 vTint;
-  varying vec3 vLamp;
-  varying float vSky;
-  varying float vKind;
   varying vec2 vUv;
+`
+
+const VERTEX = /* glsl */ `
+  precision highp float;
+  precision highp int;
+  #define varying out
+  uniform mat4 modelMatrix, viewMatrix, projectionMatrix;
+  uniform float time;
+  in vec3 position, normal;
+  in vec2 uv;
+  in vec4 tint, light;
+  #ifdef BONES
+    in vec4 bone, hold;
+    uniform mat4 bones[BONES];
+  #endif
+  ${TOLD}
   void main() {
     vec4 at = vec4(position, 1.);
     vec3 face = normal;
@@ -141,15 +171,9 @@ const VERTEX = /* glsl */ `
       at = held * vec4(position + normalize(normal + vec3(-.8, -.45, 0.) * vLayer) * uv.x * vLayer, 1.);
       face = mat3(held) * face;
     #endif
-    #ifdef USE_INSTANCING
-      at = instanceMatrix * at;
-      face = mat3(instanceMatrix) * face;
-    #endif
     at = modelMatrix * at;
     vFace = normalize(mat3(modelMatrix) * face);
     vUv = uv;
-    vKind = 0.;
-    vTint = vec3(1.);
     #ifdef TINTED
       vTint = pow(tint.rgb, vec3(2.2));
       vKind = tint.a * 255.;
@@ -158,9 +182,6 @@ const VERTEX = /* glsl */ `
       #endif
       // leaves stir, the higher the more
       if (vKind > 6.5 && vKind < 9.5) at.xyz += vec3(sin(time * 1.3 + at.x * 1.1 + at.y * 2.), sin(time * 1.7 + at.x * 2.3) * .6, sin(time * 1.1 + at.z * 1.7)) * .022 * smoothstep(1., 4., at.y);
-    #endif
-    #ifdef USE_INSTANCING_COLOR
-      vTint *= instanceColor;
     #endif
     #ifdef BAKED
       vLamp = light.rgb * light.rgb * ${LAMP_MAX.toFixed(1)};
@@ -172,26 +193,35 @@ const VERTEX = /* glsl */ `
 `
 
 const FRAGMENT = /* glsl */ `
+  precision highp float;
+  precision highp int;
+  #define varying in
+  #define texture2D texture
+  layout(location = 0) out vec4 dotted;
+  #define gl_FragColor dotted
+  uniform vec3 cameraPosition;
+  #include <colorspace_pars_fragment>
   uniform float power;
   uniform float glow;
   uniform float fade;
+  uniform float cut;
+  uniform float own;
   uniform vec3 keyAt[2];
   uniform vec3 keyInk[2];
   #ifdef PICTURE
     uniform sampler2D picture;
     uniform vec4 crop;
   #endif
-  varying vec3 vAt;
-  varying vec3 vFace;
-  varying vec3 vTint;
-  varying vec3 vLamp;
-  varying float vSky;
-  varying float vKind;
-  varying vec2 vUv;
+  ${TOLD}
+  #ifndef TINTED
+    const vec3 vTint = vec3(1.);
+    const float vKind = 0.;
+  #endif
+  #ifndef BAKED
+    const float vSky = 0.;
+  #endif
   #ifdef BONES
     uniform vec3 coat[3];
-    varying float vLayer;
-    varying vec3 vOwn;
   #endif
   #ifndef FUR_WET
     #define FUR_WET 0.
@@ -237,9 +267,7 @@ const FRAGMENT = /* glsl */ `
       vec4 drawn = texture2D(picture, vUv * crop.xy + crop.zw);
       c *= drawn.rgb;
       a *= drawn.a;
-      #ifdef CUT
-        if (a < .5) discard;
-      #endif
+      if (a < cut) discard;
     #endif
     #ifdef BONES
       if (vKind > 9.5) { // fur: how pale, how striped and how bright it is here, and which hairs reach this far out
@@ -273,24 +301,30 @@ const FRAGMENT = /* glsl */ `
       // hairs that stand off the edge of a cat catch every lamp round it
       if (vKind > 9.5 && FUR_WET < .1) shown += pow(1. - max(dot(n, v), 0.), 2.4) * lit * (c * .8 + .035);
       float wet = vKind > 9.5 ? FUR_WET : vKind > 4.5 ? .55 : vKind > 1.5 && vKind < 2.5 && n.y > .6 ? .5 : .10;
-      shown += rim * wet * mix(skyAt(reflect(-v, n)), hall + .4 * lit * c, indoors) * (.35 + .65 * min(1., vSky));
+      if (rim > .002) shown += rim * wet * (indoors < .5 ? skyAt(reflect(-v, n)) : hall + .4 * lit * c) * (.35 + .65 * min(1., vSky));
       gl_FragColor = vec4(air(shown, vAt), a);
     }
-    ${FINISH}
+    if (own * film > .5) gl_FragColor = sRGBTransferOETF(gl_FragColor);
+    else { ${FINISH} }
   }
 `
 
-type Look = { /** for things that move: the one or two lamps that light them */ lamps?: [at: Point, color: string, power: number][]; baked?: boolean; tinted?: boolean; picture?: Texture; /** only what is more than half there shows, so `fade` can bring parts in one by one */ cut?: boolean; glow?: number; power?: number; fade?: number; both?: boolean; clear?: boolean; /** one matrix for each bone, the three colours of the coat, and how many layers of fur */ cat?: { bones: Float32Array; coat: string[]; layers: number } }
+export type Look = { /** for things that move: the one or two lamps that light them */ lamps?: [at: Point, color: string, power: number][]; baked?: boolean; tinted?: boolean; picture?: Texture; /** only what is more than half there shows, so `fade` can bring parts in one by one */ cut?: boolean; glow?: number; power?: number; fade?: number; /** a photo or a website keeps its own colours */ own?: boolean; both?: boolean; clear?: boolean; /** one matrix for each bone, the three colours of the coat, and how many layers of fur */ cat?: { bones: Float32Array; coat: string[]; layers: number } }
 
-/** A surface. `baked` ones carry their own light, `picture` is painted on, `glow` shines without a lamp. */
-export function soft({ lamps = [], baked, tinted = true, picture, cut, glow = 0, power = 1, fade = 1, both, clear, cat }: Look = {}) {
+/**
+ * A surface. `baked` ones carry their own light, `picture` is painted on, `glow` shines without a lamp.
+ * Its shader is a raw one: three.js would otherwise make another program for each way a surface is used (from both sides,
+ * see-through, with soft edges), though not a line of it differs, and a laptop needs a fifth of a second for every one.
+ */
+export function soft({ lamps = [], baked, tinted = true, picture, cut, glow = 0, power = 1, fade = 1, own, both, clear, cat }: Look = {}) {
   wake()
   const near = [0, 1].map((i) => lamps[i] ?? ([[0, 9, 0], '#000000', 0] as const))
-  return new ShaderMaterial({
-    uniforms: { ...air, keyAt: { value: near.map(([at]) => new Vector3(...at)) }, keyInk: { value: near.map(([, ink, power]) => new Color(ink).multiplyScalar(power * 0.32)) }, power: { value: power }, glow: { value: glow }, fade: { value: fade }, picture: { value: picture ?? null }, crop: { value: [1, 1, 0, 0] }, ...(cat && { bones: { value: cat.bones }, coat: { value: cat.coat.map((ink) => new Color(ink)) } }) },
+  return new RawShaderMaterial({
+    glslVersion: GLSL3,
+    uniforms: { ...air, keyAt: { value: near.map(([at]) => new Vector3(...at)) }, keyInk: { value: near.map(([, ink, power]) => new Color(ink).multiplyScalar(power * 0.32)) }, power: { value: power }, glow: { value: glow }, fade: { value: fade }, cut: { value: cut ? 0.5 : 0 }, own: { value: own ? 1 : 0 }, picture: { value: picture ?? null }, crop: { value: [1, 1, 0, 0] }, ...(cat && { bones: { value: cat.bones }, coat: { value: cat.coat.map((ink) => new Color(ink)) } }) },
     vertexShader: VERTEX,
     fragmentShader: FRAGMENT,
-    defines: { ...(baked && { BAKED: '' }), ...(tinted && { TINTED: '' }), ...(picture && { PICTURE: '' }), ...(cut && { CUT: '' }), ...(cat && { BONES: cat.bones.length / 16, LAYERS: cat.layers.toFixed(1), FUR_WET: cat.layers > 1 ? '0.' : '.5' }) },
+    defines: { ...(baked && { BAKED: '' }), ...(tinted && { TINTED: '' }), ...(picture && { PICTURE: '' }), ...(cat && { BONES: cat.bones.length / 16, LAYERS: cat.layers.toFixed(1), FUR_WET: cat.layers > 1 ? '0.' : '.5' }) },
     side: both ? DoubleSide : FrontSide,
     transparent: !!clear,
     depthWrite: !clear,

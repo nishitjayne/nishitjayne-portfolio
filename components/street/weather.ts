@@ -86,8 +86,7 @@ export function rain() {
       ${GLSL}
       void main() {
         gl_FragColor = vec4(mix(vec3(.62, .70, .86), vec3(.75, .8, .86), day), vSee * .8);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
+        gl_FragColor = filmed(gl_FragColor);
       }`,
   }))
   mesh.frustumCulled = false

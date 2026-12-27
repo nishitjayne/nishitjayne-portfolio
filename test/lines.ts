@@ -1,3 +1,31 @@
+/** Runs inside a page and names words that run into each other: a space at the edge of a part of a row is not kept, and "Back to the ride" read "Backto the ride". */
+export function glued(): string[] {
+  const bad: string[] = []
+  /** the box of the first letter of a part, or of its last one */
+  const letter = (part: Node, last: boolean) => {
+    const walk = document.createTreeWalker(part, NodeFilter.SHOW_TEXT)
+    const texts = part.nodeType === Node.TEXT_NODE ? [part] : []
+    while (walk.nextNode()) texts.push(walk.currentNode)
+    const text = texts.filter((t) => t.textContent!.trim()).at(last ? -1 : 0)!
+    const at = last ? text.textContent!.trimEnd().length - 1 : text.textContent!.search(/\S/)
+    const r = document.createRange()
+    r.setStart(text, at)
+    r.setEnd(text, at + 1)
+    return r.getBoundingClientRect()
+  }
+  for (const e of document.querySelectorAll('body *')) {
+    if (!/flex|grid/.test(getComputedStyle(e).display)) continue
+    const parts = [...e.childNodes].filter((n) => n.textContent!.trim())
+    parts.slice(1).forEach((b, i) => {
+      const a = parts[i]
+      if (!/\s$/.test(a.textContent!) && !/^\s/.test(b.textContent!)) return
+      const [r, s] = [letter(a, true), letter(b, false)]
+      if (r.width && s.width && Math.abs(r.top - s.top) < 4 && s.left >= r.left && s.left - r.right < 2) bad.push(`"${a.textContent}" runs into "${b.textContent}"`)
+    })
+  }
+  return bad
+}
+
 /**
  * Runs inside a page and names everything that stands beside a line instead of on it. Two edges that are a few pixels
  * apart are never meant that way, so no list of lines has to be kept here.

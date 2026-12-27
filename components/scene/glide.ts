@@ -1,5 +1,10 @@
 /** Where the visitor is on the page, a little behind the finger so it glides. One value for the picture and the words. */
 let [at, speed, last, page] = [0, 0, 0, '']
+/**
+ * How eagerly it follows: nine tenths of the way take 3.9 / k seconds. A walk down the street may drift; a website on the
+ * ride has to feel as if the finger held it.
+ */
+const EAGER: Record<string, number> = { '/websites': 26 }
 
 export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -13,7 +18,7 @@ export function glide(now: number) {
   // a new page, or one nobody looked at for a while, starts where it is
   if (page !== location.pathname || wait > 0.4 || calm()) { at = goal; speed = 0 } else {
     // a spring that settles without swinging past, worked out exactly, so slow and quick screens move alike
-    const k = 7.5
+    const k = EAGER[page] ?? 11
     const [off, e] = [at - goal, Math.exp(-k * wait)]
     const push = (speed + k * off) * wait
     at = goal + (off + push) * e

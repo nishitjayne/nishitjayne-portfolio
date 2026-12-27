@@ -5,6 +5,8 @@ where the real websites run on the screens of a ride and can be stepped into, an
 
 **Live:** https://nishitjayne-portfolio.vercel.app
 
+![The street at dusk](public/share/street.jpg)
+
 Next.js, React and Three.js. No 3D models: everything is drawn in code, and the light is worked out once and saved.
 
 ```bash
@@ -14,10 +16,10 @@ npm run dev
 
 | Command | What it does |
 |---|---|
-| `npm run bake` | Works out the light again. Needed after something in a 3D set moves; `npm test` says when |
+| `npm run bake` | Works out the light and the cat again. Needed after something in a 3D set moves; `npm test` says when |
 | `npm run stalls` | Makes the small pictures on the market stalls again |
-| `npm test` | Quick checks of words, pictures and layout |
-| `npm run check` | The above, then opens the built site in Edge or Chrome and presses everything |
+| `npm test` | Quick checks of words, pictures, light and layout |
+| `npm run check` | The above, then opens the built site in an Edge or Chrome that nobody sees and presses everything. About five minutes, after `npm run build` |
 
 A push builds the site and runs `npm run check` first.
 
@@ -25,10 +27,12 @@ A push builds the site and runs `npm run check` first.
 |---|---|
 | `lib/projects.ts` | Every project: text, colours, links and picture descriptions |
 | `lib/seo.ts` | Titles, descriptions and share pictures |
-| `components/scene/` | What all three sets share: the stage, the light, the speech bubble |
+| `components/scene/` | What all three sets share: the stage, the light, the cat, the speech bubble |
 | `components/street/`, `websites/`, `market/` | One 3D set each |
+| `components/Live.tsx` | The real websites on the ride |
 | `components/street/weather.ts`, `sound.ts` | The time of day and the real weather in Mumbai, and what the street sounds like |
 | `public/work/` | The pictures, named `<project>-1.webp` and on |
+| `public/light/` | The light of each set, the cat, and a sheet of samples (see below) |
 | `public/websites/` | Films of the websites, seen until the real one has loaded |
 | `public/doors/` | A sample of the wedding and festival invitations, without names or addresses |
 
@@ -38,8 +42,43 @@ Good to know:
 - The street has the light of Mumbai at that hour. To see another one: `/?sky=day`, `gold`, `dusk`, `night` or `rain`.
 - `result` in `lib/projects.ts` is the one line to remember about a project. A client's own words go into `said`. Left out, nothing shows.
 - The weather is the latest report from Mumbai airport (`lib/weather.ts`), asked for at most every half hour. Without one the sky is clear.
-- A website joins the ride with `live: true` in `lib/projects.ts` and the short script at the end of its own `index.html`. Its server has to allow being shown in a frame.
 - Steam, birds, night, rain, the train and the cat are recordings from [BigSoundBank](https://bigsoundbank.com) (CC0). Nothing plays until it is asked for.
 - `/how` shows how the street is drawn, in four layers.
 
 Devices that cannot draw 3D get a still picture of each set, with the same words and links.
+
+## The ride
+
+![The merry-go-round with a website on every screen](public/share/websites.jpg)
+
+Six real websites, each running inside the screen that faces the visitor. The one in front scrolls along with the page.
+Whoever steps inside has it to themselves. Once it has been read it goes back to its top, behind the visitor's back.
+
+The ride tells a website how far down it should be, from 0 to 1, and the website says when it has loaded. This stands in its own `index.html`:
+
+```html
+<script>
+  if (parent !== window) {
+    document.documentElement.style.scrollbarWidth = 'none'
+    addEventListener('message', ({ source, data }) => {
+      if (source !== parent || typeof data?.ride !== 'number') return
+      const page = document.documentElement
+      page.scrollTo({ top: data.ride * (page.scrollHeight - innerHeight), behavior: 'instant' })
+    })
+    addEventListener('load', () => parent.postMessage('ride', '*'))
+  }
+</script>
+```
+
+Another website also needs a server that allows being shown in a frame, `live: true` in `lib/projects.ts`, its colour in
+`components/websites/moods.ts`, a seat in `components/websites/plan.ts` and its films in `public/websites/`. The checks fail until all of it is there.
+
+## What keeps it fast
+
+- Nothing heavy happens while something moves. The next website loads when the visitor rests or is halfway down this one, and three are open at a time, two on a phone. The first one wakes up behind the title.
+- A website is painted with exactly the dots that are seen by whoever steps inside. With more it would be slower. With fewer its letters would be soft, and its lists would open in the wrong place.
+- A helper on another processor core puts the sets together (`components/scene/builder.ts`). It has to stay a file of its own: a helper that imports its own starter never finishes building.
+- A browser on Windows builds a small program for each new kind of drawing, up to half a second each, and stands still meanwhile. `public/light/sampler.svg` shows it the slow ones while the shutter is still down. For the same reason no gradient has more than four colours or runs round a point.
+- The stage draws a little softer when the graphics card is slow, and not at all when nobody looks.
+
+**Measuring it:** use a normal window. A tab that a browser extension controls stops for up to a second where no visitor does. Give every website a name of its own, such as `kali.localhost`, or they share one process and hold each other up.

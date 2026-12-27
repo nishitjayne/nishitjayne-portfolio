@@ -1,11 +1,18 @@
 /** Little things every set needs. */
-import { AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, Color, Mesh, PlaneGeometry, Sprite, SpriteMaterial, type Texture } from 'three'
+import { AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, Color, Mesh, PlaneGeometry, Sprite, SpriteMaterial, Texture, type ShaderMaterial } from 'three'
 import { Kit, type Point } from './kit.ts'
 import { print } from './print.ts'
-import { soft } from './soft.ts'
+import { air, FILM, soft, type Look } from './soft.ts'
 
+/** Any shape at all, for a surface whose own shape is still on its way. */
+export const bit = new PlaneGeometry()
+export const PAINTED: Look = { picture: new Texture(), tinted: false }
+/** A bit of each of these surfaces, to show to the graphics card ahead of time. */
+export const swatches = (...looks: Look[]) => looks.map((look) => new Mesh(bit, soft(look)))
+
+let unseen: ShaderMaterial | undefined
 /** A box nobody sees, a little larger than the thing, so it is easy to hit with a finger. */
-export const hit = (at: Point, size: Point) => { const m = new Mesh(new BoxGeometry(...size)); m.position.set(...at); m.visible = false; return m }
+export const hit = (at: Point, size: Point) => { const m = new Mesh(new BoxGeometry(...size), (unseen ??= soft())); m.position.set(...at); m.visible = false; return m }
 
 let round: Texture | undefined
 /** A soft round glow round a lamp. */
@@ -17,6 +24,10 @@ export function halo(at: Point, color: string, size: number, strength: number) {
     c.fillRect(0, 0, w, w)
   })
   const s = new Sprite(new SpriteMaterial({ map: round, color: new Color(color).multiplyScalar(strength), blending: AdditiveBlending, depthWrite: false, transparent: true }))
+  s.material.onBeforeCompile = (made) => {
+    made.uniforms.film = air.film
+    made.fragmentShader = made.fragmentShader.replace('void main', `${FILM}void main`).replace('#include <colorspace_fragment>', 'gl_FragColor = filmed(gl_FragColor);')
+  }
   s.position.set(...at)
   s.scale.setScalar(size)
   return s

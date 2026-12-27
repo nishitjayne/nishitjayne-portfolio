@@ -1,9 +1,12 @@
 'use client'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import dynamic from 'next/dynamic'
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { beside, type Box } from './scene/beside'
+import type { SetName } from './scene/assemble'
 import type { Go, Make, Stage } from './scene/stage'
 import { openMail } from './MailDesk'
+import { sampler } from './websites/sampler'
 
 const SETS: Record<string, string> = { '/': 'street', '/websites': 'websites', '/mall': 'market' }
 const load = () => import('./scene/stage')
@@ -12,9 +15,15 @@ const makers: Record<string, () => Promise<{ default: Make }>> = {
   websites: () => import('./websites/Scenery'),
   market: () => import('./market/Scenery'),
 }
-// the drawing starts to load with the page, not after React has woken up
-const first = typeof window !== 'undefined' && SETS[location.pathname]
-if (first) { load().catch(() => {}); makers[first]().catch(() => {}) }
+/** Draws nothing. It makes the page itself ask for the code of its set, so that arrives while React is still waking up. */
+const nothing = () => () => null
+// and its shapes are put together beside all that
+if (typeof window !== 'undefined' && SETS[location.pathname]) import('./scene/built').then(({ built }) => built(SETS[location.pathname] as SetName)).catch(() => {})
+const ahead: Record<string, ComponentType> = {
+  street: dynamic(() => Promise.all([import('./scene/stage'), import('./street/Scenery')]).then(nothing, nothing)),
+  websites: dynamic(() => Promise.all([import('./scene/stage'), import('./websites/Scenery')]).then(nothing, nothing)),
+  market: dynamic(() => Promise.all([import('./scene/stage'), import('./market/Scenery')]).then(nothing, nothing)),
+}
 
 const early = typeof window === 'undefined' ? useEffect : useLayoutEffect
 
@@ -26,6 +35,7 @@ export function Theatre() {
   const path = usePathname()
   const router = useRouter()
   const set = SETS[path]
+  const [Ahead] = useState(() => ahead[set]) // only for the page that was opened first
   const canvas = useRef<HTMLCanvasElement>(null)
   const label = useRef<HTMLSpanElement>(null)
   const bubble = useRef<HTMLParagraphElement>(null)
@@ -37,7 +47,8 @@ export function Theatre() {
 
   early(() => {
     let left = false
-    const lift = () => { setCover(''); setOpen(set ?? '') }
+    let kinds: HTMLElement | undefined
+    const lift = () => { kinds?.remove(); setCover(''); setOpen(set ?? '') }
     if (!set) { stage.current?.hide(); lift(); return }
     if (stage.current?.has(set)) { stage.current.show(set); lift(); return }
     const go: Go = (href, colour = '#0b1226') => {
@@ -55,10 +66,12 @@ export function Theatre() {
       try {
         // waking the graphics card holds everything up, so the first words are on the screen before that
         await new Promise((next) => { new PerformanceObserver(next).observe({ type: 'paint', buffered: true }); setTimeout(next, 500) })
+        if (left) return
+        if (set === 'websites') kinds = sampler()
         const { Stage } = await load()
         await document.fonts.ready // signs are painted with the letters of the page
         if (left) return
-        const names = Object.fromEntries(Object.entries(makers).map(([name, get]) => [name, async (g: Go) => (await get()).default(g)]))
+        const names = Object.fromEntries(Object.entries(makers).map(([name, get]) => [name, async (...a: Parameters<Make>) => (await get()).default(...a)]))
         stage.current ??= new Stage(canvas.current!, names, go, {
           point(text, x, y) {
             const el = label.current!
@@ -95,11 +108,12 @@ export function Theatre() {
         if (!left) { setFlat(true); lift() }
       }
     })()
-    return () => { left = true; hush() }
+    return () => { left = true; kinds?.remove(); hush() }
   }, [set, router])
 
   return (
     <>
+      {Ahead && <Ahead />}
       <div className="theatre" data-set={set} data-flat={flat || undefined} aria-hidden>
         <canvas ref={canvas} />
         {flat && set && <picture><source media="(max-width: 640px), (max-aspect-ratio: 9/10)" srcSet={`/flat/${set}-tall.webp`} /><img src={`/flat/${set}-wide.webp`} alt="" /></picture>}

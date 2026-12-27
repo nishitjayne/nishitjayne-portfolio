@@ -54,10 +54,10 @@
     </g>
   </symbol>
 
-  <!-- ─── Diya (oil lamp) ─── -->
+  <!-- ─── Diya (oil lamp). What flickers stands in the page itself: in here the browser would paint it anew for every picture ─── -->
+  <path id="i-flame" d="M60 6 C70 26 78 36 78 50 C78 64 70 74 60 74 C50 74 42 64 42 50 C42 36 50 26 60 6 Z" fill="#FFB43A"/>
+  <path id="i-wick" d="M60 26 C66 40 70 46 70 54 C70 63 66 69 60 69 C54 69 50 63 50 54 C50 46 54 40 60 26 Z" fill="#FFF0B8"/>
   <symbol id="i-diya" viewBox="0 0 120 110">
-    <path class="diya-flame" d="M60 6 C70 26 78 36 78 50 C78 64 70 74 60 74 C50 74 42 64 42 50 C42 36 50 26 60 6 Z" fill="#FFB43A"/>
-    <path class="diya-flame-in" d="M60 26 C66 40 70 46 70 54 C70 63 66 69 60 69 C54 69 50 63 50 54 C50 46 54 40 60 26 Z" fill="#FFF0B8"/>
     <path d="M6 70 C6 70 24 66 60 66 C96 66 114 70 114 70 C110 92 92 104 60 104 C28 104 10 92 6 70 Z" fill="url(#gradBrass)"/>
     <path d="M6 70 C6 70 24 76 60 76 C96 76 114 70 114 70" fill="none" stroke="#7A4A12" stroke-width="3" opacity=".5"/>
   </symbol>
@@ -173,8 +173,8 @@
       <img class="murti temple" src="temple.webp" width="540" height="830" alt="Lord Ganesha in a small temple hung with marigolds" />
     </div>
 
-    <svg class="floor-diya floor-diya--left" viewBox="0 0 120 110" aria-hidden="true"><use href="#i-diya"/></svg>
-    <svg class="floor-diya floor-diya--right" viewBox="0 0 120 110" aria-hidden="true"><use href="#i-diya"/></svg>
+    <svg class="floor-diya floor-diya--left" viewBox="0 0 120 110" aria-hidden="true"><g class="diya-flame"><use href="#i-flame"/></g><g class="diya-flame-in"><use href="#i-wick"/></g><use href="#i-diya"/></svg>
+    <svg class="floor-diya floor-diya--right" viewBox="0 0 120 110" aria-hidden="true"><g class="diya-flame"><use href="#i-flame"/></g><g class="diya-flame-in"><use href="#i-wick"/></g><use href="#i-diya"/></svg>
   </div>
 
   <div class="hero-copy">
@@ -248,8 +248,8 @@
 <!-- ══════════════════ FOOTER ══════════════════ -->
 <footer class="sacred-footer" id="footer">
   <div class="footer-fade" aria-hidden="true"></div>
-  <svg class="footer-diya footer-diya--left" viewBox="0 0 120 110" aria-hidden="true"><use href="#i-diya"/></svg>
-  <svg class="footer-diya footer-diya--right" viewBox="0 0 120 110" aria-hidden="true"><use href="#i-diya"/></svg>
+  <svg class="footer-diya footer-diya--left" viewBox="0 0 120 110" aria-hidden="true"><g class="diya-flame"><use href="#i-flame"/></g><g class="diya-flame-in"><use href="#i-wick"/></g><use href="#i-diya"/></svg>
+  <svg class="footer-diya footer-diya--right" viewBox="0 0 120 110" aria-hidden="true"><g class="diya-flame"><use href="#i-flame"/></g><g class="diya-flame-in"><use href="#i-wick"/></g><use href="#i-diya"/></svg>
 
   <div class="wrap">
     <p class="footer-invited reveal">Invited with love by</p>

@@ -76,8 +76,9 @@ button{font:inherit;color:inherit}
 .curtain-panel{
   position:absolute;top:0;bottom:0;width:50.4%;height:100dvh;overflow:hidden;
   will-change:transform;backface-visibility:hidden;
-  transition:transform 1.9s cubic-bezier(.76,0,.24,1);
+  transition:transform .6s cubic-bezier(.23,1,.32,1);
 }
+.curtain.is-open .curtain-panel{transition:transform 1.9s cubic-bezier(.76,0,.24,1)}
 .curtain-panel--left{
   left:0;
   background-color:#E7D2A5;
@@ -110,28 +111,24 @@ button{font:inherit;color:inherit}
 @keyframes spin{to{transform:rotate(360deg)}}
 
 .curtain-mandala{
-  position:absolute;top:50%;width:clamp(420px,86vw,820px);height:auto;
-  opacity:.3;mix-blend-mode:multiply;pointer-events:none;z-index:2;
-  color:#7A4A12;
-}
-.curtain-mandala--left{right:0;transform:translate(46%,-50%)}
-.curtain-mandala--right{left:0;transform:translate(-46%,-50%)}
-/* the spin lives on the inner group so it can't clobber the translate above */
-.curtain-mandala > g{
-  transform-box:fill-box;transform-origin:center;
+  position:absolute;top:50%;width:clamp(26.25rem,86vw,51.25rem);height:auto;
+  opacity:.3;pointer-events:none;z-index:2;
+  color:#6E3C0B;
   animation:spin 90s linear infinite;
 }
+.curtain-mandala--left{right:0;translate:46% -50%}
+.curtain-mandala--right{left:0;translate:-46% -50%}
 
 .curtain-center{
   position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
-  z-index:10000;display:flex;flex-direction:column;align-items:center;gap:22px;
+  z-index:10000;display:flex;flex-direction:column;align-items:center;gap:1.375rem;
   text-align:center;width:100%;
   transition:opacity .5s ease, transform .5s ease;
 }
 .curtain.is-open .curtain-center{opacity:0;transform:translate(-50%,-50%) scale(.7)}
 
 .seal{
-  position:relative;width:clamp(138px,38vw,168px);aspect-ratio:1;border:0;border-radius:50%;margin:0 auto;
+  position:relative;width:clamp(8.625rem,38vw,10.5rem);aspect-ratio:1;border:0;border-radius:50%;margin:0 auto;
   cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;
   text-align:center;padding:0;
   background:radial-gradient(ellipse at 38% 28%, #F7DE9B, #DDA940 34%, #A96F1E 72%, #79490F);
@@ -141,16 +138,19 @@ button{font:inherit;color:inherit}
     inset 0 3px 7px rgba(255,244,205,.65),
     inset 0 -8px 16px rgba(90,45,8,.7);
   color:#5B3512;overflow:hidden;-webkit-tap-highlight-color:transparent;
-  animation:sealBreath 4.5s ease-in-out infinite;
-  transition:transform .45s var(--ease), box-shadow .45s ease;
+  transition:transform .45s var(--ease);
 }
 .seal::before{content:"";position:absolute;inset:9px;border-radius:50%;border:1px dashed rgba(107,67,18,.32)}
-.seal::after{content:"";position:absolute;inset:-7px;border-radius:50%;border:1px solid rgba(138,90,24,.35)}
+/* a breath of light behind the seal */
+.curtain-center::before{
+  content:"";position:absolute;z-index:-1;top:0;left:50%;translate:-50%;
+  width:clamp(8.625rem,38vw,10.5rem);aspect-ratio:1;border-radius:50%;
+  background:rgba(253,246,231,.4);animation:breath 4.5s ease-in-out infinite;
+}
 .seal:hover{transform:scale(1.05)}
 .seal:active{transform:scale(.96)}
 .seal:focus-visible{outline:3px solid #FDF6E7;outline-offset:6px}
-@keyframes sealBreath{0%,100%{box-shadow:0 18px 40px rgba(60,30,10,.42),0 6px 14px rgba(60,30,10,.3),inset 0 3px 7px rgba(255,244,205,.65),inset 0 -8px 16px rgba(90,45,8,.7),0 0 0 0 rgba(253,246,231,.4)}
-50%{box-shadow:0 18px 40px rgba(60,30,10,.42),0 6px 14px rgba(60,30,10,.3),inset 0 3px 7px rgba(255,244,205,.65),inset 0 -8px 16px rgba(90,45,8,.7),0 0 0 16px rgba(253,246,231,0)}}
+@keyframes breath{50%{scale:1.19;opacity:0}}
 
 .seal-shine{
   position:absolute;top:-60%;left:-120%;width:52%;height:240%;z-index:3;pointer-events:none;
@@ -158,7 +158,7 @@ button{font:inherit;color:inherit}
   filter:blur(6px);
   transform:rotate(18deg);animation:sealShine 4.5s ease-in-out infinite;
 }
-@keyframes sealShine{0%,62%{left:-120%}86%,100%{left:150%}}
+@keyframes sealShine{0%,62%{translate:0}86%,100%{translate:519%}}
 
 .seal-hi{
   font-family:var(--font-dev);font-weight:600;position:relative;z-index:2;line-height:1.15;
@@ -166,13 +166,13 @@ button{font:inherit;color:inherit}
   text-shadow:0 1px 1px rgba(247,222,155,.7), 0 -1px 1px rgba(60,30,10,.35);
 }
 .seal-hi--sm{font-size:clamp(.82rem,2.8vw,.96rem);letter-spacing:.02em}
-.seal-rule{width:52px;height:1px;background:rgba(91,53,18,.5);position:relative;z-index:2}
+.seal-rule{width:3.25rem;height:1px;background:rgba(91,53,18,.5);position:relative;z-index:2}
 
 .tap-note{
   margin:0;font-family:var(--font-body);font-size:.74rem;letter-spacing:.24em;text-transform:uppercase;
-  color:#5B3512;opacity:.72;animation:tapPulse 2.4s ease-in-out infinite;
+  color:#5B3512;animation:tapPulse 2.4s ease-in-out infinite;
 }
-@keyframes tapPulse{0%,100%{opacity:.4}50%{opacity:.9}}
+@keyframes tapPulse{0%,100%{opacity:.75}50%{opacity:1}}
 
 /* ═══════════════════════════════════════════════════════════
    FLOATING UI
@@ -224,6 +224,8 @@ body.is-open .pushp-btn{opacity:1;pointer-events:auto}
   padding:clamp(84px,14vh,128px) 1.2rem clamp(28px,5vh,56px);
   isolation:isolate;
 }
+/* nobody sees it behind the closed doors, so it does not move there yet */
+body:not(.is-open) .hero *{animation-play-state:paused}
 .hero-sky{
   position:absolute;inset:0;z-index:-2;
   background:
@@ -250,8 +252,9 @@ body.is-open .pushp-btn{opacity:1;pointer-events:auto}
 
 /* toran */
 .toran{position:absolute;top:0;left:-2%;width:104%;height:clamp(92px,14vw,150px);z-index:3;pointer-events:none}
-.toran-flower{transform-origin:center top;animation:toranSway 4.4s ease-in-out infinite}
-@keyframes toranSway{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg)}}
+/* leaning from the top edge down, so a stem stays on its garland */
+.toran-flower{animation:toranSway 4.4s ease-in-out infinite}
+@keyframes toranSway{0%,100%{transform:skewX(3deg)}50%{transform:skewX(-3deg)}}
 
 /* shrine — sits in normal flow above the copy */
 .shrine{

@@ -7,7 +7,7 @@ export function print(w: number, h: number, draw: (c: CanvasRenderingContext2D, 
   const canvas = document.createElement('canvas')
   canvas.width = w
   canvas.height = h
-  const c = canvas.getContext('2d')!
+  const c = canvas.getContext('2d', { willReadFrequently: true })! // by the processor: the graphics card would first have to learn each new kind of paint
   draw(c, w, h)
   const t = new CanvasTexture(canvas)
   t.colorSpace = SRGBColorSpace

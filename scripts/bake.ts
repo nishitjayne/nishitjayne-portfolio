@@ -5,6 +5,7 @@
  *
  *   npm run bake                 every set, good enough to publish
  *   npm run bake street 64       one set, quick and grainy, while building
+ *   npm run bake cat             the cat, which casts no light but is worked out beforehand too
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
@@ -12,7 +13,10 @@ import { gzipSync } from 'node:zlib'
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
 import { Color, Vector3 } from 'three'
 import { LAMP_MAX, SKY_MAX, corners, pack } from '../components/scene/light.ts'
-import type { Kit, Lamp, Pieces, Point } from '../components/scene/kit.ts'
+import { Kit, type Lamp, type Pieces, type Point } from '../components/scene/kit.ts'
+import { baked } from './cat.ts'
+
+Kit.stops = true
 
 const SETS: Record<string, () => Promise<{ default: () => Pieces }>> = {
   street: () => import('../components/street/set.ts'),
@@ -256,6 +260,13 @@ function help(job: Job) {
   }
 }
 
+function write(name: string, flat: Uint8Array) {
+  const file = gzipSync(flat, { level: 9 })
+  mkdirSync('public/light', { recursive: true })
+  writeFileSync(`public/light/${name}.gz`, file)
+  return file
+}
+
 async function bake(name: string, samples: number) {
   const began = performance.now()
   const pieces = (await SETS[name]()).default()
@@ -276,6 +287,7 @@ async function bake(name: string, samples: number) {
     const way = (w?: Point) => w && (v.set(...w).transformDirection(m).multiplyScalar(Math.hypot(...w)).toArray() as Point)
     for (const l of kit.lamps) lamps.push({ ...l, at: v.set(...l.at).applyMatrix4(m).toArray() as Point, across: way(l.across), up: way(l.up) })
   }
+  if (!solid.length) throw new Error('nothing in this set stops light')
   const triangles = floats(solid)
   const out = new Float32Array(new SharedArrayBuffer(count * 16))
   const job: Job = { at: floats(at), face: floats(face), solid: triangles, shade: floats(shade), ...tree(triangles), lamps, samples, turn: new Int32Array(new SharedArrayBuffer(4)), out }
@@ -284,15 +296,14 @@ async function bake(name: string, samples: number) {
   })))
   const flat = new Uint8Array(count * 4)
   for (let i = 0; i < flat.length; i++) flat[i] = Math.round(Math.sqrt(Math.min(1, out[i] / (i % 4 === 3 ? SKY_MAX : LAMP_MAX))) * 255)
-  const file = gzipSync(pack(flat), { level: 9 })
-  mkdirSync('public/light', { recursive: true })
-  writeFileSync(`public/light/${name}.gz`, file)
+  const file = write(name, pack(flat))
   console.log(`${name}: ${count} corners, ${solid.length / 9} triangles, ${lamps.length} lamps, ${samples} rays each, ${Math.round(file.length / 1024)} KB, ${((performance.now() - began) / 1000).toFixed(1)} s`)
 }
 
 if (isMainThread) {
   const [which, samples] = process.argv.slice(2)
-  for (const name of which ? [which] : Object.keys(SETS)) await bake(name, Number(samples ?? 1024))
+  if (!which || which === 'cat') write('cat', baked())
+  for (const name of which ? [which].filter((n) => n in SETS) : Object.keys(SETS)) await bake(name, Number(samples ?? 1024))
 } else {
   help(workerData)
   parentPort!.postMessage('done')

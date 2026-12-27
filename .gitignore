@@ -3,4 +3,5 @@ node_modules
 .env*
 .vercel
 *.tsbuildinfo
+*.stackdump
 next-env.d.ts

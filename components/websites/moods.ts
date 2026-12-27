@@ -89,7 +89,7 @@ export function spill() {
         }
         if (a * vA < .01) discard;
         gl_FragColor = vec4(ink, min(1., a) * vA);
-        #include <colorspace_fragment>
+        gl_FragColor = sRGBTransferOETF(gl_FragColor); // never in the reflection
       }`,
   }))
   m.frustumCulled = false
@@ -98,9 +98,9 @@ export function spill() {
   return {
     points: m,
     /** `show` from 0 to 1. What drifts there changes only while nothing is to be seen. */
-    frame(time: number, slug: string, show: number, tall: number) {
+    frame(time: number, dt: number, slug: string, show: number, tall: number) {
       u.time.value = time
-      u.show.value += (( slug === now ? show : 0) - u.show.value) * 0.07
+      u.show.value += ((slug === now ? show : 0) - u.show.value) * (1 - Math.exp(-(dt || 1) * 4.4))
       u.tall.value = tall
       m.visible = u.show.value > 0.01
       if (slug === now || m.visible) return

@@ -6,15 +6,9 @@ export const SKY_MAX = 1.6
 
 export const corners = (pieces: Pieces) => Object.values(pieces).reduce((sum, k) => sum + k.count, 0)
 
-/** The calculated light of a set, one part for each piece. Null when it does not belong to these pieces. */
-export async function fetchLight(name: string, pieces: Pieces): Promise<Record<string, Uint8Array> | null> {
-  const file = await fetch(`/light/${name}.gz`)
-  if (!file.ok || !file.body) return null
-  const flat = new Uint8Array(await new Response(file.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
-  return unpack(flat, pieces)
-}
+export const flatten = async (file: ArrayBuffer) => new Uint8Array(await new Response(new Blob([file]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
 
-/** Each value is stored as the step from the one before it, which packs smaller. */
+/** The calculated light of a set (scripts/bake.ts), one part for each piece. Null when it does not belong to these pieces. Each value is stored as the step from the one before it, which packs smaller. */
 export function unpack(flat: Uint8Array, pieces: Pieces) {
   if (flat.length !== corners(pieces) * 4) return null
   for (let i = 4; i < flat.length; i++) flat[i] += flat[i - 4]

@@ -37,6 +37,8 @@ export class Kit {
   face: number[] = []
   tint: number[] = []
   index: number[] = []
+  /** Only the light calculation asks for `solid`. For a visitor it would double the wait. */
+  static stops = false
   /** what stops light: triangles, nine numbers each, and the colour they pass on */
   solid: number[] = []
   shade: number[] = []
@@ -68,24 +70,33 @@ export class Kit {
     return { rgb: [out.r * v, out.g * v, out.b * v, MADE_OF.indexOf(of) / 255], shade: of === 'glow' ? [0, 0, 0] : [c.r, c.g, c.b] }
   }
 
+  /** One corner, from where it is in its shape to where that shape stands. Plain sums: a set has a hundred thousand of them. */
+  private corner(e: ArrayLike<number>, x: number, y: number, z: number, ink: number[], dim = 1) {
+    this.at.push(e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14])
+    this.tint.push(ink[0] * dim, ink[1] * dim, ink[2] * dim, ink[3])
+  }
+
+  /** Which way it looks, after turning. */
+  private looks(e: ArrayLike<number>, x: number, y: number, z: number) {
+    const [a, b, c] = [e[0] * x + e[3] * y + e[6] * z, e[1] * x + e[4] * y + e[7] * z, e[2] * x + e[5] * y + e[8] * z]
+    const s = 1 / (Math.sqrt(a * a + b * b + c * c) || 1)
+    this.face.push(a * s, b * s, c * s)
+  }
+
   box(at: Point, size: Point, color: string, { of = 'plain', cell = 0.26, faces = 'flrtb', ghost, turn, fall = 1 }: Look = {}) {
     const m = this.here.clone().multiply(place({ at, turn }))
     const n = new Matrix3().getNormalMatrix(m)
     const { rgb, shade } = this.ink(color, of)
     const half = size.map((s) => s / 2)
-    const v = new Vector3()
     for (const side of faces) {
       const [o, u, w, look] = SIDES[side]
       const [across, up] = [u, w].map((way) => Math.hypot(...way.map((c, i) => c * half[i])))
       const [cols, rows] = [across, up].map((s) => Math.max(1, Math.ceil(s / cell - 0.01)))
       const start = this.at.length / 3
-      const nn = v.set(...look).applyMatrix3(n).normalize().toArray()
       for (let j = 0; j <= rows; j++) for (let i = 0; i <= cols; i++) {
-        v.set(...([0, 1, 2].map((a) => (o[a] + (u[a] * i) / cols + (w[a] * j) / rows) * half[a]) as Point)).applyMatrix4(m)
-        this.at.push(v.x, v.y, v.z)
-        this.face.push(nn[0], nn[1], nn[2])
-        const dim = fall + (1 - fall) * (j / rows)
-        this.tint.push(rgb[0] * dim, rgb[1] * dim, rgb[2] * dim, rgb[3])
+        const on = (a: number) => (o[a] + (u[a] * i) / cols + (w[a] * j) / rows) * half[a]
+        this.corner(m.elements, on(0), on(1), on(2), rgb, fall + (1 - fall) * (j / rows))
+        this.looks(n.elements, look[0], look[1], look[2])
       }
       for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
         const a = start + j * (cols + 1) + i
@@ -95,8 +106,9 @@ export class Kit {
         else this.index.push(a, b, c, b, d, c)
       }
     }
-    if (!ghost) for (const side of 'fklrtb') {
+    if (Kit.stops && !ghost) for (const side of 'fklrtb') {
       const [o, u, w] = SIDES[side]
+      const v = new Vector3()
       const corner = (i: number, j: number) => v.set(...([0, 1, 2].map((a) => (o[a] + u[a] * i + w[a] * j) * half[a]) as Point)).applyMatrix4(m).toArray()
       const [a, b, c, d] = [corner(0, 0), corner(1, 0), corner(1, 1), corner(0, 1)]
       this.solid.push(...a, ...b, ...c, ...a, ...c, ...d)
@@ -112,17 +124,14 @@ export class Kit {
     const { rgb, shade } = this.ink(color, of)
     const { position, normal } = shape.attributes
     const start = this.at.length / 3
-    const v = new Vector3()
-    for (let i = 0; i < position.count; i++) {
-      v.fromBufferAttribute(position as BufferAttribute, i).applyMatrix4(m)
-      this.at.push(v.x, v.y, v.z)
-      v.fromBufferAttribute(normal as BufferAttribute, i).applyMatrix3(n).normalize()
-      this.face.push(v.x, v.y, v.z)
-      this.tint.push(...rgb)
+    const [p, f] = [position.array, normal.array]
+    for (let i = 0; i < position.count * 3; i += 3) {
+      this.corner(m.elements, p[i], p[i + 1], p[i + 2], rgb)
+      this.looks(n.elements, f[i], f[i + 1], f[i + 2])
     }
-    const order = shape.index ? Array.from(shape.index.array) : Array.from({ length: position.count }, (_, i) => i)
-    for (const i of order) this.index.push(start + i)
-    if (!ghost) for (let i = 0; i < order.length; i += 3) {
+    const order = shape.index?.array ?? Array.from({ length: position.count }, (_, i) => i)
+    for (let i = 0; i < order.length; i++) this.index.push(start + order[i])
+    if (Kit.stops && !ghost) for (let i = 0; i < order.length; i += 3) {
       for (let k = 0; k < 3; k++) this.solid.push(...this.at.slice((start + order[i + k]) * 3, (start + order[i + k]) * 3 + 3))
       this.shade.push(...shade)
     }
@@ -138,7 +147,13 @@ export class Kit {
 
   private facing() {
     const out = new Int8Array(this.count * 4)
-    for (let i = 0; i < this.count; i++) for (let k = 0; k < 3; k++) out[i * 4 + k] = Math.round(this.face[i * 3 + k] * 127)
+    for (let i = 0, k = 0; i < this.face.length; i++, k += k % 4 === 2 ? 2 : 1) out[k] = Math.round(this.face[i] * 127)
+    return out
+  }
+
+  private paint() {
+    const out = new Uint8Array(this.tint.length)
+    for (let i = 0; i < out.length; i++) out[i] = Math.round(Math.min(1, this.tint[i]) * 255)
     return out
   }
 
@@ -151,7 +166,7 @@ export class Kit {
     const g = new BufferGeometry()
       .setAttribute('position', new BufferAttribute(new Float32Array(this.at), 3))
       .setAttribute('normal', new BufferAttribute(this.facing(), 4, true))
-      .setAttribute('tint', new BufferAttribute(new Uint8Array(this.tint.map((c) => Math.round(Math.min(1, c) * 255))), 4, true))
+      .setAttribute('tint', new BufferAttribute(this.paint(), 4, true))
     if (light) g.setAttribute('light', new BufferAttribute(light, 4, true))
     return g.setIndex(this.count > 65535 ? new BufferAttribute(new Uint32Array(this.index), 1) : new BufferAttribute(new Uint16Array(this.index), 1))
   }

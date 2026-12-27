@@ -1,16 +1,16 @@
 /** The stall market on show: a walk past six stalls, each with something to press. */
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, CylinderGeometry, Group, Mesh, PerspectiveCamera, PlaneGeometry, Points, RepeatWrapping, Scene, ShaderMaterial, SphereGeometry, SRGBColorSpace, TextureLoader, TorusGeometry, Vector3 } from 'three'
 import { stalls } from '@/lib/projects'
-import { halo, hit, kit, sheet, turns } from '../scene/bits.ts'
+import { bit, halo, hit, kit, PAINTED, sheet, swatches, turns } from '../scene/bits.ts'
+import { built } from '../scene/built.ts'
 import { random, type Point } from '../scene/kit.ts'
-import { fetchLight } from '../scene/light.ts'
 import { LAMP, rod, tube, WARM } from '../scene/parts.ts'
 import { letters, painted, print } from '../scene/print.ts'
 import { air, soft } from '../scene/soft.ts'
 import type { Frame, Make, Thing } from '../scene/stage.ts'
-import { cat, CHARCOAL, idle, SIT } from '../scene/cat.ts'
+import { cat, CHARCOAL, fetchCat, fur, idle, SIT } from '../scene/cat.ts'
 import { along, APART, arrive, leave, LENGTH } from './plan.ts'
-import market, { paints, PICTURE } from './set.ts'
+import { paints, PICTURE } from './set.ts'
 
 type Goods = { stand: Group; frame?: (f: Frame) => void }
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
@@ -331,18 +331,18 @@ function levels(things: Thing[]): Goods {
   } }
 }
 
-const make: Make = async (go) => {
-  const pieces = market()
+const make: Make = async (go, soon) => {
   const shots = new TextureLoader().load('/market/stalls.webp')
   shots.colorSpace = SRGBColorSpace
   shots.anisotropy = 8
   shots.wrapT = RepeatWrapping
-  const light = await fetchLight('market', pieces)
   const scene = new Scene()
   const camera = new PerspectiveCamera(35, 1, 0.4, 90)
   const paint = soft({ baked: true, both: true })
-  for (const [name, kit] of Object.entries(pieces)) scene.add(new Mesh(kit.geometry(light?.[name]), paint))
-  for (const k of Object.values(pieces)) for (const l of k.lamps) if (l.power > 2) scene.add(halo(l.at, l.color, 0.5 + Math.sqrt(l.power) * 0.34, 0.3))
+  // whatever works on its own starts now: the graphics card on the surfaces, the helper on the stalls. The rest is made meanwhile
+  soon(new Mesh(bit, paint), halo([0, 0, 0], '#ffffff', 1, 1), ...swatches({}, PAINTED, fur(9)))
+  const shapes = built('market')
+  await fetchCat()
 
   const things: Thing[] = []
   const goods = [bounty, identity, faces, (t: Thing[]) => events(t, shots), robots, levels].map((make, i) => {
@@ -355,14 +355,18 @@ const make: Make = async (go) => {
     const { ink, shade } = paints[i]
     const sign = new Mesh(new PlaneGeometry(4.4, 0.66), soft({ picture: painted(s.name, 1024, 154, { ink, shade }), tinted: false, clear: true, glow: 1.2 }))
     sign.position.set(i * APART, 4.5, 0.56)
-    const shot = new Mesh(new PlaneGeometry(...PICTURE.size), soft({ picture: shots, tinted: false, glow: 0.88 }))
-    shot.material.toneMapped = false
+    const shot = new Mesh(new PlaneGeometry(...PICTURE.size), soft({ picture: shots, tinted: false, glow: 0.88, own: true }))
     ;(shot.material.uniforms.crop.value as number[]).splice(0, 4, 0.5, 500 / 1880, (i % 2) * 0.5, 1 - ((Math.floor(i / 2) + 1) * 500) / 1880)
     shot.position.set(i * APART + PICTURE.at[0], PICTURE.at[1], PICTURE.at[2])
     const box = hit([i * APART, 2.55, -0.75], [6.2, 4.9, 1.8])
     scene.add(sign, shot, box)
     things.push({ hit: box, label: s.name, tap: () => { door = i; go(`/work/${s.slug}`, s.wall) }, hover: (on) => { goal = on ? 1 : 0; if (on) air.lift.value.set(i * APART - 3.2, i * APART + 3.2, air.lift.value.z) } })
   })
+
+  for (const { geometry, lamps } of Object.values(await shapes)) {
+    scene.add(new Mesh(geometry, paint))
+    for (const l of lamps) if (l.power > 2) scene.add(halo(l.at, l.color, 0.5 + Math.sqrt(l.power) * 0.34, 0.3))
+  }
 
   let [lift, goal] = [0, 0]
   let [door, into] = [-1, 0]
