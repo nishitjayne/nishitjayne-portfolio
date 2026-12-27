@@ -16,6 +16,7 @@ import * as market from '../components/market/plan.ts'
 import * as ride from '../components/websites/plan.ts'
 import { lightAt, sunHeight } from '../components/street/weather.ts'
 import { shopName } from '../lib/shop.ts'
+import { outside } from '../lib/weather.ts'
 import streetSet from '../components/street/set.ts'
 import marketSet from '../components/market/set.ts'
 import websitesSet from '../components/websites/set.ts'
@@ -67,6 +68,18 @@ test('the sun over Mumbai rises, stands high and sets when it really does', () =
   // sunrise and sunset from the almanac for 27 December 2026, and noon in midsummer, when it stands almost straight above
   for (const [at, height] of [['2026-12-27T01:41Z', -0.8], ['2026-12-27T12:38Z', -0.8], ['2026-06-21T07:11Z', 85.6]] as const) assert.ok(Math.abs(sunHeight(new Date(at)) - height) < 0.7, `${at}: ${sunHeight(new Date(at))}`)
   assert.deepEqual([lightAt(60), lightAt(-30)], [{ day: 1, night: 0 }, { day: 0, night: 1 }])
+})
+
+test('the report of the airport becomes rain, haze and clouds, and a broken or old one becomes nothing', () => {
+  const now = 1798356600 // the first is a real one, from 27 December 2026
+  const read = (more: object) => outside([{ obsTime: now, temp: 28, wxString: 'FU', visib: 1.86, cover: 'FEW', ...more }], (now + 600) * 1000)
+  const smoky = read({})!
+  assert.deepEqual([smoky.degrees, smoky.rain, smoky.cloud], [28, 0, 0.15])
+  assert.ok(smoky.haze > 0.7)
+  for (const [wxString, rain] of [['-RA', 0.4], ['RA BR', 0.7], ['+TSRA', 1], ['-DZ', 0.4], ['VCSH', 0], ['HZ', 0], [null, 0]] as const) assert.equal(read({ wxString })!.rain, rain, `${wxString}`)
+  assert.deepEqual([read({ visib: '6+', cover: 'OVC' })!.haze, read({ cover: 'OVC' })!.cloud, read({ cover: undefined })!.cloud], [0, 1, 0])
+  for (const bad of [null, [], {}, 'x', [{}], [{ temp: 'hot', obsTime: now }]]) assert.equal(outside(bad, now * 1000), null)
+  assert.equal(outside([{ obsTime: now, temp: 28 }], (now + 4 * 3600) * 1000), null)
 })
 
 test('a link for a shop takes a name, and nothing that is not one', () => {

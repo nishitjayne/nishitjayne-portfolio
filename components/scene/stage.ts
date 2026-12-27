@@ -31,6 +31,8 @@ export type Scenery = {
   frame: (f: Frame) => void
   /** extra pictures taken before the real one, such as the reflection */
   before?: (gl: WebGLRenderer) => void
+  /** nothing moves for now, and something on the page needs the computer more */
+  rest?: () => boolean
   /** the visitor is back: everything where it belongs */
   wake?: () => void
 }
@@ -146,7 +148,7 @@ export class Stage {
 
   private tick = (at: number) => {
     this.raf = requestAnimationFrame(this.tick)
-    if (document.querySelector('.live[open]')) { this.last = 0; return } // a real website is on the screen, and it gets the whole computer
+    if (this.now?.rest?.()) { this.last = 0; return }
     // a slow computer gets a slightly softer picture instead of a jerky one
     const took = this.last ? at - this.last : 16
     this.slow = took > 24 && took < 200 ? this.slow + 1 : Math.max(0, this.slow - 0.5)

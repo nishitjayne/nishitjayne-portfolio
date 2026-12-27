@@ -46,6 +46,7 @@ export const air = {
   time: { value: 0 },
   day: { value: 0 }, // 1 when the sun is up; only the street has days
   rain: { value: 0 },
+  cloud: { value: 0 }, // how much of the sky is covered
   late: { value: 0 }, // 0 just after sunset, 1 at night
   indoors: { value: 0 }, // 1 in the halls, where there is no sky to fade into
   sky: { value: new Color() }, // the light the open sky gives
@@ -80,6 +81,7 @@ const HEAD = /* glsl */ `
   uniform float time;
   uniform float day;
   uniform float rain;
+  uniform float cloud;
   uniform float indoors;
   uniform vec3 sky;
   uniform vec3 hall;

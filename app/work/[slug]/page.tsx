@@ -46,12 +46,10 @@ export default async function Work({ params }: Props) {
           <Shots slug={p.slug} shots={p.shots} />
         </header>
         <div className="story">
-          {(p.said || p.result) && (
-            <section className="proof">
-              {p.said && <figure><blockquote>&ldquo;{p.said.words}&rdquo;</blockquote><figcaption>{p.said.who}, {p.said.role}</figcaption></figure>}
-              {p.result && <p>{p.result}</p>}
-            </section>
-          )}
+          <section className="proof">
+            <p>{p.result.split(/(?<=\. )/).map((s) => <span key={s}>{s}</span>)}</p>
+            {p.said && <figure><blockquote>&ldquo;{p.said.words}&rdquo;</blockquote><figcaption>{p.said.who}, {p.said.role}</figcaption></figure>}
+          </section>
           <section className="problem"><h2>The problem</h2><p>{p.problem}</p></section>
           <section className="built"><h2>What I built</h2><ul>{p.built.map((b) => <li key={b}>{b}</li>)}</ul></section>
           <section className="tricky"><h2>The tricky part</h2><p>{p.tricky}</p></section>

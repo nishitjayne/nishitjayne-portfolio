@@ -12,7 +12,7 @@ import { lines } from './lines.ts'
 import { GAP } from './set.ts'
 import { shirts } from './shirts.ts'
 import { SCREENS } from './shops.ts'
-import { ears, ring } from './sound.ts'
+import { ears, hiss, purr, ring } from './sound.ts'
 import { open, wind } from './weather.ts'
 
 export type Moment = Frame & { eye: Vector3; /** where the camera stands along the street */ at: number; late: number; wide: boolean; climb: number }
@@ -336,7 +336,7 @@ function streetCat(): Mover {
   const head = [0, 0]
   return {
     objects: [all],
-    things: [{ hit: box, label: 'Pet the cat', tap: () => { petted = 1; return say() } }],
+    things: [{ hit: box, label: 'Pet the cat', tap: () => { petted = 1; const said = say(); purr(said); return said } }],
     frame({ at, dt, time, wide, eye }) {
       const goal = at + (wide ? -1.35 : -1.5)
       if (Math.abs(goal - x) > 9) x = goal - Math.sign(goal - x) * 9 // it knows a shortcut
@@ -442,16 +442,21 @@ function small(): Mover {
     k.put(new TorusGeometry(0.12, 0.014, 6, 16), '#d9a441', { at: [0, -0.32, 0], turn: [Math.PI / 2, 0, 0], of: 'metal' })
     k.put(new SphereGeometry(0.03, 8, 6), '#8a6a3a', { at: [0, -0.34, 0], of: 'metal' })
   }), soft({ both: true, lamps: [[[GAP * 2 - 5.6, 1.7, 0.6], '#ffa552', 3]] })))
-  let rung = 9
-  const say = turns(lines.bell)
+  let [rung, poured] = [9, 9]
+  const [say, serve] = [turns(lines.bell), turns(lines.chai)]
   return {
     objects: [...puffs, bell],
-    things: [{ hit: hit([GAP * 2 - 5.6, 1.7, 0.2], [2.4, 3, 1.8]), label: 'Ring the bell', tap: () => { rung = 0; ring(); return say() } }],
+    things: [
+      { hit: hit([-5.3, 1.5, 0.75], [2.5, 2.6, 1.3]), label: 'Order a chai', tap: () => { poured = 0; hiss(); return serve() } },
+      { hit: hit([GAP * 2 - 5.6, 1.7, 0.2], [2.4, 3, 1.8]), label: 'Ring the bell', tap: () => { rung = 0; ring(); return say() } },
+    ],
     frame({ time, dt }) {
+      poured += dt
+      const steam = 1 + 1.5 * Math.min(1, poured * 6) * Math.exp(-poured * 1.1) // a cloud with every glass
       puffs.forEach((p, i) => {
         const t = (time * 0.32 + i / 5) % 1
         p.position.set(-5.44 + Math.sin(t * 5 + i) * 0.07 + t * 0.1, 1.7 + t * 0.85, 0.7)
-        p.scale.setScalar(0.12 + t * 0.55)
+        p.scale.setScalar((0.12 + t * 0.55) * steam)
         p.material.opacity = Math.sin(t * Math.PI)
       })
       rung += dt
@@ -587,7 +592,6 @@ function talkers(): Mover {
   return {
     objects: [],
     things: [
-      spot([-5.3, 1.5, 0.75], [2.5, 2.6, 1.3], 'Order a chai', lines.chai),
       { hit: hit([1.35, 7.1, -1.5], [1.2, 1.4, 1.2]), label: 'Make it rain', tap: open },
       spot([GAP - 5.8, 2.2, 0.3], [3.8, 3.4, 1.6], 'The flame tree', lines.tree),
       spot([GAP * 3 - 5.35, 0.85, 3.75], [4, 1.6, 1.6], 'The taxi', lines.taxi),

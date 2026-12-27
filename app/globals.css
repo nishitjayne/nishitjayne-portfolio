@@ -45,7 +45,7 @@ body:has(.theatre[data-set]) :focus-visible { outline-color: var(--cream); }
 /* nothing behind a box moves, and the page keeps its width */
 html { scrollbar-gutter: stable; }
 @media (min-height: 600px) { html:has(.shut) { scrollbar-gutter: auto; } } /* the shutter fits the window, so there is no bar to keep a place for */
-html:has(dialog[open]) { overflow: hidden; }
+html:has(dialog:modal) { overflow: hidden; }
 
 /* what you press */
 .btn, .back, .hear, .quick summary, .desk-close { min-height: 48px; padding: 0 24px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: var(--r); background: rgb(27 23 48 / 0.08); color: inherit; font: 680 1.0625rem/1.15 var(--display), sans-serif; text-decoration: none; white-space: nowrap; cursor: pointer; user-select: none; transition: background-color 150ms, color 150ms, box-shadow 150ms, scale 150ms var(--out); }
@@ -169,17 +169,17 @@ main { position: relative; }
 .story { padding: 64px var(--side) 96px; row-gap: 48px; }
 .story section { display: grid; gap: 16px; }
 .proof { grid-column: 1 / -1; padding-bottom: 16px; }
-.proof blockquote { max-width: 30ch; margin: 0; font-size: var(--head); font-weight: 700; line-height: 1.16; letter-spacing: -0.015em; text-wrap: balance; }
+.proof > p span { display: block; }
+.proof > p { margin: 0; font-size: var(--head); font-weight: 700; line-height: 1.16; letter-spacing: -0.015em; text-wrap: balance; }
+.proof blockquote { max-width: 60ch; margin: 0; font-size: var(--lead); }
 .proof figure { margin: 0; display: grid; gap: 12px; }
 .proof figcaption { font-weight: 640; }
-.proof > p { max-width: 60ch; font-size: var(--lead); }
-.story:has(.proof) .stack { grid-row: 3; }
 .problem, .stack { grid-column: 1 / span 5; padding-right: var(--gap); }
 .problem p { font-size: 1.25rem; }
 .built, .tricky { grid-column: 6 / -1; }
 .built ul { display: grid; gap: 12px; }
 .tricky { padding: 32px; border-radius: var(--R); background: color-mix(in oklab, var(--wall) 42%, var(--face)); }
-.stack { grid-row: 2; padding-top: 32px; }
+.stack { grid-row: 3; padding-top: 32px; }
 .stack ul { display: flex; flex-wrap: wrap; gap: 4px 24px; }
 
 /* the shop next door, half in view already */
@@ -288,17 +288,25 @@ main { position: relative; }
 .theatre[data-set] ~ .desk .btn.quiet { background: rgb(27 23 48 / 0.08); }
 .desk-close { position: absolute; right: 24px; top: 24px; }
 
+/* the real website on the front screen: websites/Scenery.ts lays the pane over it, dot for dot */
+.live { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: none; color: var(--cream); overflow: clip; color-scheme: dark; outline: 0; }
+.live[data-inside] { pointer-events: auto; }
+.live::backdrop { background: none; }
+.live-pane { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: clip; opacity: 0; transition: opacity 380ms ease-out; }
+.live-pane[data-here] { opacity: 1; }
+.live-pane[data-off] { opacity: 0; visibility: hidden; transition: none; }
+.live-pane:not([style*='matrix']) { inset: 72px 8px 8px; border-radius: 14px; background: var(--ink); }
+.live iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; }
+.live iframe:not([data-front]) { visibility: hidden; }
+.live-bar { position: absolute; z-index: 1; inset: 0 0 auto; height: 64px; padding: 0 var(--side); display: flex; align-items: center; gap: 8px; background: linear-gradient(rgb(7 12 27 / 0.92), rgb(7 12 27 / 0.7)); animation: settle 240ms var(--out); }
+.live-bar b { margin-right: auto; min-width: 0; font-size: 1.125rem; font-weight: 750; line-height: 1.15; }
+.live-bar .btn { min-height: 44px; }
+/* inside a website the page round it is dark */
+.top, .line, .words[data-on] { transition: opacity 180ms ease-out; }
+body:has(.live[data-inside]) :is(.top, .words, .line) { opacity: 0; }
+
 /* nothing at this address: a shutter that stays down */
 .shut { --rib: 26px; position: relative; isolation: isolate; min-height: 100svh; padding: 96px var(--side); display: grid; align-content: center; gap: 16px; justify-items: start; background: #35527a; color: var(--cream); }
-/* a real website on the ride: a frame exactly over the front screen, whose place follows from the camera in websites/Scenery.ts */
-.live { --w: min(59vw, 122vh); pointer-events: auto; position: fixed; inset: auto; left: calc(67vw - var(--w) / 2); top: calc(50dvh - var(--w) * 0.315 - 60px); width: var(--w); height: calc(var(--w) * 0.625 + 64px); max-width: none; max-height: none; padding: 0; border: 0; border-radius: var(--R); background: #5a1c2a; color: var(--cream); box-shadow: 0 0 0 2px #d9ad5e, 0 40px 90px -20px rgb(7 12 27 / 0.9); color-scheme: dark; }
-.live[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); animation: settle 240ms var(--out); }
-.live::backdrop { background: rgb(7 12 27 / 0.55); }
-.live-bar { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 20px; }
-.live-bar b { margin-right: auto; min-width: 0; font-weight: 700; line-height: 1.15; }
-.live-bar .btn { min-height: 44px; }
-.live-screen { position: relative; margin: 0 8px 8px; overflow: clip; border-radius: 14px; background: var(--wall); }
-.live iframe { position: absolute; inset: 0; width: 125%; height: 125%; scale: 0.8; transform-origin: 0 0; border: 0; }
 .shut::before { content: ''; position: absolute; z-index: -1; inset: 0; background: linear-gradient(90deg, rgb(7 12 27 / 0.5), rgb(7 12 27 / 0) 70%), repeating-linear-gradient(rgb(7 12 27 / 0.42) 0 2px, rgb(255 255 255 / 0.12) 3px, rgb(255 255 255 / 0.02) 10px, rgb(7 12 27 / 0.2) 24px, rgb(7 12 27 / 0.42) var(--rib)); }
 .shut.for h1 { overflow-wrap: anywhere; font-size: clamp(3rem, 9vw, 8rem); }
 .shut h1 { font-size: clamp(4.4rem, 15vw, 13rem); font-weight: 800; line-height: 0.9; letter-spacing: -0.03em; text-shadow: 0.02em 0.02em 0 #8f1b3c, 0.04em 0.04em 0 #8f1b3c; }
@@ -332,16 +340,12 @@ body:has(.shut) { color: var(--cream); }
 @media not ((max-width: 640px) or (max-aspect-ratio: 9/10)) {
   /* beside a film the words keep to their own side */
   .walk[data-set='websites']::before { background: linear-gradient(90deg, rgb(7 12 27 / 0.86), rgb(7 12 27 / 0.6) 26%, rgb(7 12 27 / 0) 42%); }
-  .walk[data-set='websites'] .words:not(:first-of-type, :last-of-type) { --column: min(480px, 29.5vw); --title: clamp(2rem, 3.5vw, 3.7rem); }
+  .walk[data-set='websites'] .words:not(:first-of-type, :last-of-type) { --column: min(480px, 28vw); --title: clamp(1.9rem, 3.3vw, 3.7rem); }
 }
 @media (max-width: 640px), (max-aspect-ratio: 9/10) {
   .walk { --title: clamp(1.75rem, 8.4vw, 3rem); }
   .walk::before { background: linear-gradient(rgb(7 12 27 / 0) 48%, rgb(7 12 27 / 0.9) 82%); }
-  .live { inset: 8px; width: auto; height: auto; }
-  .live-bar { padding: 8px 8px 8px 16px; }
   .live-bar .btn { padding-inline: 16px; }
-  .live-screen { border-radius: 0 0 14px 14px; }
-  .live iframe { width: 100%; height: 100%; scale: none; }
   .words { top: auto; bottom: 56px; right: var(--side); width: auto; gap: 12px; }
   .words p { font-size: 1.0625rem; line-height: 1.36; }
   .words .ways { gap: 8px; }

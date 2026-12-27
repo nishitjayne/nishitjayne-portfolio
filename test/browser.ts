@@ -41,9 +41,11 @@ const send = (method: string, params: object = {}, sessionId?: string) => new Pr
   line.send(JSON.stringify({ id: count, method, params, sessionId }))
 })
 
-type Kind = { flat?: boolean; calm?: boolean; scripts?: boolean }
+/** Stands in for the real websites, so the checks need no internet: a tall page that listens to the ride and says where it is. */
+const elsewhere = '<body style="height:9000px;margin:0;background:linear-gradient(red,blue)"><script>if (parent !== window) { onmessage = (e) => { if (typeof e.data?.ride === "number") scrollTo(0, e.data.ride * (9000 - innerHeight)) }; onscroll = () => parent.postMessage(scrollY, "*"); onload = () => parent.postMessage("ride", "*") }</script>'
+type Kind = { flat?: boolean; calm?: boolean; scripts?: boolean; sky?: object }
 /** A page in a window of its own. do(function, ...arguments) runs in it and returns what it returns. */
-async function visit(path: string, [width, height]: readonly number[], { flat, calm, scripts = true }: Kind = {}) {
+async function visit(path: string, [width, height]: readonly number[], { flat, calm, scripts = true, sky = { degrees: 29, rain: 0, haze: 0, cloud: 0 } }: Kind = {}) {
   const { targetId } = await send('Target.createTarget', { url: 'about:blank', newWindow: true })
   const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true })
   const tell = (method: string, params?: object) => send(method, params, sessionId)
@@ -76,6 +78,11 @@ async function visit(path: string, [width, height]: readonly number[], { flat, c
     answer: (method: string, run: (params: any) => void) => { replies.set(`${sessionId} ${method}`, run) },
     close: () => send('Target.closeTarget', { targetId }),
   }
+  await tell('Fetch.enable', { patterns: [{ urlPattern: 'https://*' }, { urlPattern: '*/weather' }] })
+  page.answer('Fetch.requestPaused', ({ requestId, resourceType, request: { url } }) => {
+    const [value, body] = url.endsWith('/weather') ? ['application/json', JSON.stringify(sky)] : resourceType === 'Document' ? ['text/html', elsewhere] : ['text/css', '']
+    tell('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'content-type', value }], body: Buffer.from(body).toString('base64') }).catch(() => {})
+  })
   await tell('Page.navigate', { url: `${site}${path}` })
   if (scripts) await page.ready(); else await wait(1500)
   return page
@@ -128,7 +135,9 @@ describe('every page fits every window, and everything stands on its line', { co
           if (last.bottom > end.top + 1) bad.push(`${name(w)} runs into the line below by ${Math.round(last.bottom - end.top)}`)
         }
         for (const e of document.querySelectorAll('.foot-say > *, .foot address > *')) for (const o of document.querySelectorAll('.foot address > *')) if (e !== o && !e.contains(o) && over(e, o)) bad.push(`${name(e)} runs into ${name(o)}`)
-        if (document.querySelector('.theatre[data-set]') && !document.querySelector<HTMLImageElement>('.theatre img')?.naturalWidth) bad.push('no picture in place of the 3D')
+        const still = document.querySelector<HTMLImageElement>('.theatre img')
+        for (let i = 0; still && !still.complete && i < 100; i++) await new Promise((next) => setTimeout(next, 30)) // a narrow window asks for another picture; a missing one is complete too, and has no width
+        if (document.querySelector('.theatre[data-set]') && !still?.naturalWidth) bad.push('no picture in place of the 3D')
         return bad
       })
       assert.deepEqual(found, [], where)
@@ -182,8 +191,8 @@ async function press(path: string, size: readonly number[]) {
       if (!got.door) continue
       await page.until(() => location.pathname.startsWith('/work') || ['/websites', '/mall', '/about'].includes(location.pathname) && !document.querySelector('.cover[data-on]'), `the door "${got.label}" leads nowhere`)
       doors.set(got.label, await page.do(() => location.pathname))
-      await page.do(() => history.back())
-      await page.until(() => (window as any).stage.now && !document.querySelector('.cover[data-on]'), 'the set did not come back')
+      await page.do((home) => { Object.assign(window, { home }); history.back() }, path)
+      await page.until(() => location.pathname === (window as any).home && (window as any).stage.now && !document.querySelector('.cover[data-on]'), 'the set did not come back')
       await jump(page, id)
     }
   }
@@ -200,19 +209,21 @@ describe('pressing everything', { concurrency: 3 }, () => {
       for (const [to, label] of Object.entries(street)) assert.equal(doors.get(label), to)
       assert.equal(said.get('Email me'), 'mail')
       for (const toy of ['Fly the kite', 'Pet the cat', ...(size === laptop ? ['Order a chai', 'Order a vada pav', 'The taxi', 'The telescope', 'Wind the clock', 'Make it rain', 'Kick the ball', 'Ring the bell', 'The flame tree'] : [])]) assert.ok(said.get(toy), `${toy} says nothing`)
+      if (size === laptop) assert.equal(said.get('Order a chai'), '29 degrees out, and you want hot chai.')
     })
     test(`everything in the market answers at ${size[0]}`, async () => {
       const { said, doors } = await press('/mall', size)
-      assert.equal(doors.size, 6)
+      assert.equal(doors.size, 6, [...doors].join(' | '))
       for (const toy of ['Ring for help', 'Ask the card', 'Look into the camera', 'Spin the ball', 'Ask the robots', 'Answer the question', 'Play the levels']) assert.ok(said.get(toy), `${toy} says nothing`)
     })
     test(`every website on the ride opens at ${size[0]}`, async () => {
       const page = await visit('/websites', size)
       for (const s of sites) {
         await jump(page, s.slug)
-        await page.do(() => { const g = (window as any).stage; const t = g.now.things.find((t: any) => /^(Visit|How|Scroll it live)/.test(t.label)); const r = g.box(t.hit, g.now.camera); document.querySelector('canvas')!.dispatchEvent(new MouseEvent('click', { clientX: r.x + r.w / 2, clientY: r.y + r.h * 0.4 })) })
-        if (s.live) { await page.until(() => document.querySelector('.live[open] iframe'), `${s.slug} does not open`); await page.do(() => document.querySelector<HTMLDialogElement>('.live[open]')!.close()) } else if (s.link) assert.deepEqual(await page.do(() => (window as any).left.splice(0)), [s.link.href])
-        else await page.until(() => location.pathname === '/work/invitations', 'no way in')
+        await page.do(() => { const g = (window as any).stage; const t = g.now.things.find((t: any) => t.label === 'Step inside'); const r = g.box(t.hit, g.now.camera); document.querySelector('canvas')!.dispatchEvent(new MouseEvent('click', { clientX: r.x + r.w / 2, clientY: r.y + r.h * 0.4 })) })
+        await page.until(() => document.querySelector('.live[data-inside] [data-front]'), `${s.slug} does not open`)
+        await page.do(() => document.querySelector<HTMLElement>('.live-bar button')!.click())
+        await page.until(() => !document.querySelector('.live[data-inside]'), `${s.slug} has no way out`)
       }
       assert.deepEqual(page.wrong(), [])
       await page.close()
@@ -246,25 +257,73 @@ test('the visitor writes a name on the free plot, and the mail box knows it', as
   await page.close()
 })
 
-test('the wheel scrolls the real website, and the ride behind it stands still', async () => {
+test('the front screen of the ride is the real website: it scrolls along, and whoever steps inside has it to themselves', async () => {
   await Promise.all([laptop, phone].map(async (size) => {
     const page = await visit('/websites', size)
-    // a tall page of our own instead of the real one, so the check needs no internet
-    await page.tell('Fetch.enable', { patterns: [{ urlPattern: '*vercel.app*' }] })
-    page.answer('Fetch.requestPaused', (p) => page.tell('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: 200, responseHeaders: [{ name: 'content-type', value: 'text/html' }], body: Buffer.from('<body style="height:9000px;margin:0;background:linear-gradient(red,blue)"><script>onscroll=()=>parent.postMessage(scrollY,"*")</script>').toString('base64') }))
+    const went = () => page.do(() => (window as any).went ?? 0)
+    await page.do(() => addEventListener('message', (e) => { if (typeof e.data === 'number') Object.assign(window, { went: e.data }) }))
     await jump(page, 'kali-house')
-    await page.do(() => { addEventListener('message', (e) => { if (typeof e.data === 'number') Object.assign(window, { went: e.data }) }); document.querySelector<HTMLElement>('#live-kali-house')!.click() })
-    await page.until(() => document.querySelector('.live[open] [role=status]')?.textContent === 'Kali House, live', 'the website never came')
-    await wait(400)
-    const was = await page.do(() => scrollY)
-    const [x, y] = await page.do(() => { const r = document.querySelector('.live[open] iframe')!.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })
+    await page.until(() => document.querySelector('.live-pane[data-here]:not([data-off]) [data-front][data-slug=kali-house]'), 'the website never came')
+    // it lies on its screen, wherever the camera is
+    const [pane, screen] = await page.do(() => { const g = (window as any).stage, b = document.querySelector('.live-pane')!.getBoundingClientRect(), s = g.box(g.now.things.find((t: any) => t.label === 'Step inside').hit, g.now.camera); return [[b.x + b.width / 2, b.width], [s.x + s.w / 2, s.w]] })
+    assert.ok(Math.abs(pane[0] - screen[0]) < 8 && Math.abs(pane[1] / screen[1] - 1) < 0.08, `the website is at ${pane}, its screen at ${screen}`)
+    await page.do(() => scrollBy({ top: innerHeight * 0.6, behavior: 'instant' }))
+    await page.until(() => (window as any).went > 1000, 'it does not scroll along')
+    // inside
+    await page.do(() => { document.querySelector<any>('[data-front]').same = true; document.querySelector<HTMLElement>('#live-kali-house')!.focus(); document.querySelector<HTMLElement>('#live-kali-house')!.click() })
+    await page.until(() => document.querySelector('.live[data-inside]'), 'no way in')
+    await wait(1500)
+    const [was, at] = [await page.do(() => scrollY), await went()]
+    const [x, y, below] = await page.do(() => { const r = document.querySelector('.live-pane')!.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2, innerHeight - r.bottom] })
+    assert.ok(below < 24, `${below} dots stay empty below the website`)
     for (let i = 0; i < 6; i++) { await page.tell('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY: 200 }); await wait(60) }
-    await page.until(() => (window as any).went > 500, 'the website does not scroll')
+    await wait(500)
+    assert.ok(await went() > at + 500, 'the wheel does not scroll the website')
     assert.equal(await page.do(() => scrollY), was, 'the ride moved along')
-    await page.do(() => document.querySelector<HTMLElement>('.live[open] .btn:not(.quiet)')!.click())
-    await page.until(() => !document.querySelector('.live[open]') && !document.querySelector('.live iframe'), 'it does not close')
+    // and out again
+    await page.do(() => document.querySelector<HTMLElement>('.live-bar button')!.click())
+    await page.until(() => !document.querySelector('.live[data-inside]') && document.activeElement?.id === 'live-kali-house', 'no way out')
+    assert.ok(await page.do(() => document.querySelector<any>('[data-front]').same), 'the website had to load again')
+    assert.deepEqual(page.wrong(), [])
     await page.close()
   }))
+})
+
+test('no website loads while the ride is moving, for that makes it stutter', async () => {
+  const page = await visit('/websites', laptop)
+  const loads = await page.do(async () => {
+    let n = 0
+    new MutationObserver((all) => all.forEach((m) => m.addedNodes.forEach((e) => { if (e.nodeName === 'IFRAME') n++ }))).observe(document.querySelector('.live-pane')!, { childList: true })
+    const [from, to] = ['spacegrow', 'maplenest'].map((id) => document.getElementById(id)!.offsetTop)
+    const start = performance.now()
+    await new Promise<void>((done) => { const step = (now: number) => { const k = Math.min(1, (now - start) / 9000); scrollTo({ top: from + (to - from) * k, behavior: 'instant' }); if (k < 1) requestAnimationFrame(step); else done() }; requestAnimationFrame(step) })
+    return n
+  })
+  assert.equal(loads, 0)
+  await page.until(() => document.querySelector('.live-pane[data-here] [data-front][data-slug=maplenest]'), 'the one it stops at never came')
+  await page.close()
+})
+
+test('without 3D the real websites still open', async () => {
+  const page = await visit('/websites', phone, { flat: true })
+  await jump(page, 'dhuan')
+  await page.do(() => document.querySelector<HTMLElement>('#live-dhuan')!.click())
+  await page.until(() => { const f = document.querySelector('.live[data-inside] [data-front][data-slug=dhuan]'); return f && f.getBoundingClientRect().height > 600 && getComputedStyle(f.parentElement!).opacity === '1' }, 'it does not open')
+  await page.do(() => document.querySelector<HTMLElement>('.live-bar button')!.click())
+  await page.until(() => !document.querySelector('.live[data-inside]'), 'it does not close')
+  await page.close()
+})
+
+test('when it rains in Mumbai it rains on the street, and the tap turns it off', async () => {
+  const page = await visit('/', laptop, { sky: { degrees: 26, rain: 0.7, haze: 0, cloud: 1 } })
+  const falls = () => { let on = false; (window as any).stage.now.scene.traverse((o: any) => { on ||= o.isLineSegments && o.visible }); return on }
+  await page.until(falls, 'it stays dry')
+  await page.do(() => { (window as any).stage.now.things.find((t: any) => t.label === 'Make it rain').tap() })
+  await page.until(`() => !(${falls})()` as unknown as () => boolean, 'the tap does nothing')
+  await page.close()
+  // the real answer: a temperature, or nothing while there is no internet
+  const now = await fetch(`${site}/weather`).then((r) => r.json())
+  assert.ok(now === null || typeof now.degrees === 'number')
 })
 
 test('from every page the street is one press away, in front of the right door', async () => {
@@ -310,7 +369,7 @@ test('the menu and the mail box can be seen even when no animation runs', async 
 test('the street makes a sound only when asked, and is quiet everywhere else', async () => {
   await Promise.all([laptop, phone].map(async (size) => {
     const page = await visit('/', size)
-    await page.do(() => { const Real = window.AudioContext; window.AudioContext = class extends Real { constructor() { super(); Object.assign(window, { ear: this }) } } })
+    await page.do(() => { const Real = window.AudioContext; window.AudioContext = class extends Real { constructor() { super(); Object.assign(window, { ear: this }) } }; window.OscillatorNode = class { constructor() { throw new Error('a beep') } } as any })
     const button = size === laptop ? '.top > .hear' : '.quick li button'
     if (size === phone) await page.do(() => document.querySelector<HTMLElement>('.quick summary')!.click())
     assert.equal(await page.do(() => (window as any).ear), undefined)
@@ -325,6 +384,24 @@ test('the street makes a sound only when asked, and is quiet everywhere else', a
     assert.deepEqual(page.wrong(), [])
     await page.close()
   }))
+})
+
+test('a glass of chai comes with a hiss, and a petted cat purrs and sometimes meows', async () => {
+  const page = await visit('/', laptop)
+  await page.do(() => { const Real = window.AudioBufferSourceNode; const at: number[] = []; Object.assign(window, { at }); window.AudioBufferSourceNode = class extends Real { start(...given: any[]) { at.push(this.buffer!.duration); super.start(...given) } } })
+  const heard = async (toy: string) => {
+    await page.do((toy) => { const g = (window as any).stage; (window as any).at.length = 0; const b = g.box(g.now.things.find((t: any) => t.label === toy).hit, g.now.camera); document.querySelector('canvas')!.dispatchEvent(new MouseEvent('click', { clientX: b.x + b.w / 2, clientY: b.y + b.h / 2 })) }, toy)
+    await page.until(() => (window as any).at.length, `${toy} is silent`)
+    await wait(500)
+    return (await page.do(() => (window as any).at as number[])).map(Math.floor).sort()
+  }
+  assert.deepEqual(await heard('Order a chai'), [8])
+  const pets = []
+  for (let i = 0; i < 4; i++) pets.push(await heard('Pet the cat'))
+  assert.ok(pets.every((p) => p.includes(4)), 'it always purrs')
+  assert.deepEqual(pets.map((p) => p.length), [2, 2, 1, 1], 'it meows when it says so, not every time')
+  assert.deepEqual(page.wrong(), [])
+  await page.close()
 })
 
 test('a link for one shop leads to the plot with that name on it', async () => {

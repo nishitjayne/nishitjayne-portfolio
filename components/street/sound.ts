@@ -1,6 +1,6 @@
 /**
- * What the street sounds like. There are no recordings: one second of noise and a few plain tones are shaped into rain,
- * a train, crickets and a koel. It starts only when a visitor asks for it, and it hears the same rain and sun as the picture.
+ * What the street sounds like: short recordings of real things (the README says whose), heard as near or far as they
+ * are, in the same rain and sun as the picture. It starts only when a visitor asks for it, presses the kettle or pets the cat.
  */
 import { air } from '../scene/soft.ts'
 
@@ -10,93 +10,82 @@ export const ears = { at: 0, up: 0, train: 99 }
 export let ring = () => {}
 
 const CHAI = -5.44
-const near = (far: number, reach: number) => Math.exp(-((far / reach) ** 2))
+/** Each recording and its length in seconds. The file goes on for 0.2 more, so it can go round without a gap. */
+const LONG = { birds: 24, night: 2.6, rain: 14, train: 4.6, steam: 8, purr: 4, meow: 1.3, mew: 0.6 }
+type Name = keyof typeof LONG
+const got: Partial<Record<Name, Promise<AudioBuffer>>> = {}
+async function play(ctx: AudioContext, name: Name, to: AudioNode) {
+  const buffer = await (got[name] ??= fetch(`/sound/${name}.mp3`).then((r) => r.arrayBuffer()).then((b) => ctx.decodeAudioData(b)))
+  const source = new AudioBufferSourceNode(ctx, { buffer, loop: true, loopStart: 0.1, loopEnd: 0.1 + LONG[name] })
+  source.connect(to)
+  source.start(0, 0.1)
+  return source
+}
+
+let ear: AudioContext | undefined // of the sound button
+let own: AudioContext | undefined
+const last: Partial<Record<Name, AudioParam>> = {}
+/** One sound for one touch, `full` seconds long before it fades. Whoever turned the sound off again does not hear it. */
+async function once(name: Name, loud: number, full: number, fade: number) {
+  const ctx = ear ?? (own ??= new AudioContext())
+  if (ctx === ear && ctx.state !== 'running') return
+  const gain = new GainNode(ctx, { gain: 0 })
+  gain.connect(ctx.destination)
+  const source = await play(ctx, name, gain).catch(() => null)
+  const at = ctx.currentTime
+  last[name]?.cancelScheduledValues(at).setTargetAtTime(0, at, 0.07) // touched again: the new one takes over
+  last[name] = gain.gain
+  gain.gain.setTargetAtTime(loud, at, name === 'steam' ? 0.07 : 0.01)
+  gain.gain.setTargetAtTime(0, at + full, fade)
+  source?.stop(at + full + fade * 6)
+}
+/** The kettle lets off steam. */
+export const hiss = () => once('steam', 0.9, 1.1, 0.5)
+/** A petted cat purrs, and when it has something to say it meows as well. */
+export const purr = (said: string) => {
+  once('purr', 0.8, 2.6, 0.4)
+  if (said === 'Meow.') once('meow', 0.5, 1.3, 0.01)
+  if (said === 'Excuse me?') once('mew', 0.5, 0.6, 0.01)
+}
 
 export function listen(ctx: AudioContext) {
-  const out = ctx.createGain()
-  out.gain.value = 0
+  ear = ctx
+  const out = new GainNode(ctx, { gain: 0 })
   out.connect(ctx.destination)
-
-  const long = ctx.sampleRate * 3
-  const noise = ctx.createBuffer(1, long, ctx.sampleRate)
-  const data = noise.getChannelData(0)
-  for (let i = 0; i < long; i++) data[i] = Math.random() * 2 - 1
-  const stage = (from: AudioNode) => { const [gain, side] = [ctx.createGain(), ctx.createStereoPanner()]; gain.gain.value = 0; from.connect(gain).connect(side).connect(out); return { gain, side } }
-  const hiss = (type: BiquadFilterType, freq: number, Q: number) => {
-    const [source, filter] = [ctx.createBufferSource(), ctx.createBiquadFilter()]
-    Object.assign(source, { buffer: noise, loop: true })
-    Object.assign(filter, { type })
-    filter.frequency.value = freq
-    filter.Q.value = Q
-    source.connect(filter)
-    source.start(0, Math.random() * 3)
-    return stage(filter)
+  const bed = (name: Name) => {
+    const [gain, side] = [new GainNode(ctx, { gain: 0 }), new StereoPannerNode(ctx)]
+    gain.connect(side).connect(out)
+    play(ctx, name, gain).catch(() => {}) // one sound less
+    return { gain: gain.gain, pan: side.pan }
   }
-  const tone = (type: OscillatorType, freq: number) => { const o = ctx.createOscillator(); o.type = type; o.frequency.value = freq; return o }
-  /** One short note: up at once, then fading. */
-  const note = (from: AudioNode, loud: number, at: number, fade: number, pan = 0) => {
-    const { gain, side } = stage(from)
-    side.pan.value = pan
-    gain.gain.setValueAtTime(0, at)
-    gain.gain.linearRampToValueAtTime(loud, at + 0.02)
-    gain.gain.exponentialRampToValueAtTime(1e-4, at + fade)
-    return at + fade
+  const [birds, night, rain, train, kettle] = [bed('birds'), bed('night'), bed('rain'), bed('train'), bed('steam')]
+
+  // the shrine bell: a few tones that do not quite fit together, as in brass
+  ring = () => {
+    for (const [part, loud] of [[1, 0.09], [2.01, 0.05], [2.78, 0.04], [5.3, 0.02]]) {
+      const [o, gain, at] = [new OscillatorNode(ctx, { frequency: 930 * part }), new GainNode(ctx, { gain: 0 }), ctx.currentTime]
+      gain.gain.linearRampToValueAtTime(loud, at + 0.02)
+      gain.gain.exponentialRampToValueAtTime(1e-4, at + 2.6 / part ** 0.5)
+      o.connect(gain).connect(out)
+      o.start()
+      o.stop(at + 2.6 / part ** 0.5)
+    }
   }
-  const sing = (type: OscillatorType, freq: number, loud: number, at: number, fade: number, pan = 0) => { const o = tone(type, freq); const end = note(o, loud, at, fade, pan); o.start(at); o.stop(end); return o }
 
-  const city = hiss('lowpass', 190, 0.4)
-  const drops = hiss('highpass', 2200, 0.3)
-  const gutter = hiss('bandpass', 520, 0.5)
-  const kettle = hiss('bandpass', 6200, 2.5)
-  const train = hiss('lowpass', 240, 0.8)
-  const cricket = tone('sine', 4350)
-  const [chirp, beat] = [ctx.createGain(), tone('square', 17)]
-  chirp.gain.value = 0.5
-  beat.connect(chirp.gain)
-  cricket.connect(chirp)
-  const crickets = stage(chirp)
-  crickets.side.pan.value = 0.4
-  cricket.start()
-  beat.start()
-
-  ring = () => { for (const [part, loud] of [[1, 0.09], [2.01, 0.05], [2.78, 0.04], [5.3, 0.02]]) sing('sine', 930 * part, loud, ctx.currentTime, 2.6 / part ** 0.5) }
-
-  let [koel, horn, clack] = [ctx.currentTime + 4, ctx.currentTime + 9, 0]
   setInterval(() => {
     if (ctx.state !== 'running') return
-    const now = ctx.currentTime
-    const [day, rain] = [air.day.value, air.rain.value]
-    const set = ({ gain }: { gain: GainNode }, loud: number) => gain.gain.setTargetAtTime(loud, now, 0.25)
-    out.gain.setTargetAtTime(0.9 - 0.45 * ears.up, now, 0.5)
-    set(city, 0.16 + 0.1 * day)
-    set(drops, rain * 0.05)
-    set(gutter, rain * 0.09)
-    const far = CHAI - ears.at
-    set(kettle, 0.03 * near(far, 6))
-    kettle.side.pan.setTargetAtTime(Math.max(-1, Math.min(1, far / 9)), now, 0.2)
-    set(crickets, 0.006 * (1 - day) * (1 - 0.9 * rain) * (0.6 + 0.4 * Math.sin(now * 0.7)))
-    const close = near(ears.train, 26)
-    set(train, 0.5 * close)
-    train.side.pan.setTargetAtTime(Math.max(-0.9, Math.min(0.9, ears.train / 30)), now, 0.2)
-    // wheels over the joint between two rails, twice for each car
-    const joint = Math.floor(ears.train / 11.5)
-    if (close > 0.02 && joint !== clack) for (const wait of [0, 0.13]) sing('triangle', 95, 0.35 * close, now + wait, 0.09, ears.train / 40)
-    clack = joint
-    // the koel calls by day, each time a little higher
-    if (now > koel) {
-      koel = now + 9 + Math.random() * 9
-      if (day > 0.35 && rain < 0.3) for (let i = 0; i < 5; i++) {
-        const [at, pitch] = [now + i * 0.72, 760 + i * 75]
-        const o = sing('sine', pitch, 0.012 + i * 0.004, at, 0.5, -0.6)
-        o.frequency.setValueAtTime(pitch, at)
-        o.frequency.exponentialRampToValueAtTime(pitch * 1.42, at + 0.28)
-      }
-    }
-    // it is still Mumbai
-    if (now > horn) {
-      horn = now + 14 + Math.random() * 20
-      const pan = Math.random() * 1.6 - 0.8
-      for (const wait of [0, 0.22]) for (const pitch of [415, 523]) sing('triangle', pitch, 0.014, now + wait, 0.17, pan)
-    }
+    const [day, wet, far, now] = [air.day.value, air.rain.value, CHAI - ears.at, ctx.currentTime]
+    const near = (away: number, reach: number) => Math.exp(-((away / reach) ** 2))
+    const side = (v: number) => Math.max(-0.9, Math.min(0.9, v))
+    for (const [what, value] of [
+      [out.gain, 0.9 - 0.45 * ears.up],
+      [birds.gain, 0.55 * day * (1 - 0.8 * wet)],
+      [night.gain, 0.22 * (1 - day) * (1 - 0.9 * wet)],
+      [rain.gain, 0.8 * wet],
+      [train.gain, 0.8 * near(ears.train, 26)],
+      [train.pan, side(ears.train / 30)],
+      [kettle.gain, 0.1 * near(far, 6)],
+      [kettle.pan, side(far / 9)],
+    ] as const) what.setTargetAtTime(value, now, 0.25)
   }, 100)
 }

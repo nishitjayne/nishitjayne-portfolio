@@ -11,9 +11,9 @@ export type Project = {
   shots: string[] // what each picture shows; the files are /work/<slug>-1.webp and on
   mid?: true // the first picture is composed round its middle, so a narrow tile shows the middle and not the left side
   link?: { href: string; label: string }
-  /** What the client says, in their own words, and what changed for them. Only the real thing, or nothing. */
+  result: string // the one line to remember, in my own words
+  /** What the client says, in their own words. Only the real thing, or nothing. */
   said?: { words: string; who: string; role: string }
-  result?: string
   live?: true // it may be shown in a frame, so the ride can open the real site
 }
 
@@ -30,6 +30,7 @@ export const clients: Project[] = [
     ],
     tricky: 'Two phones with no signal cannot ask a server for the next product code. So each phone gets its own letter, and that letter goes into the codes it makes.',
     stack: 'React, TypeScript, Supabase, IndexedDB, Web Bluetooth',
+    result: 'The signal drops. The sale does not.',
     shots: [
       'Mezvo Scan sales report on a laptop, with sample data',
       'Selling three bags on a laptop: tags scanned, prices, customer and payment',
@@ -48,13 +49,14 @@ export const clients: Project[] = [
     ],
     tricky: 'Space is mostly empty, which makes for a dull website. The planets keep their true sizes relative to each other, and Explore mode lets people travel between them.',
     stack: 'Three.js, WebGL, JavaScript, Vite',
+    result: 'Every agency promises the moon. This one shows you where Saturn is tonight.',
     shots: [
       'SpaceGrow Media home page with Earth filling the right side',
       'Explore mode parked next to Saturn, with its facts',
       'Services section with Jupiter behind it',
       'SpaceGrow Media on phones',
     ],
-    link: { href: 'https://spacegrowmedia.com', label: 'Visit the site' },
+    link: { href: 'https://spacegrowmedia.com', label: 'Visit the site' }, live: true,
   },
   {
     slug: 'dispatch-desk', wall: '#7fc9c6', name: 'Dispatch Desk', kind: 'Client portal',
@@ -68,6 +70,7 @@ export const clients: Project[] = [
     ],
     tricky: 'An approval is no use if the approver never opens the portal. So they can approve or reject straight from the email.',
     stack: 'React, TypeScript, Node.js, Express, PostgreSQL, SAP',
+    result: 'They never have to open the portal. The approval still arrives.',
     shots: [
       'Dispatch Desk dashboard with sample data: counts on top and a list of dispatches with their approval progress',
       'Approval screen with sample data: the request, its items, and Approve, Rectify and Reject buttons',
@@ -90,6 +93,7 @@ export const sites: Project[] = [
     ],
     tricky: 'Change the season halfway down the page and the picture that changes is out of sight. So it opens out of its button and stays there until you are done.',
     stack: 'React, Three.js, CSS, Vite',
+    result: 'Snow at the door, or a river in the sun. One tap decides.',
     shots: [
       'Kali House in winter: snow falling in front of the valley, and a booking bar',
       'The rooms, with photos and winter prices',
@@ -109,6 +113,7 @@ export const sites: Project[] = [
     ],
     tricky: 'The first version flickered on phones. Now a check films the page, counts how often any spot goes from light to dark, and stops me from publishing if that is too often.',
     stack: 'React, Three.js, CSS, Vite',
+    result: 'Everyone in the hills sells the sunset. Here you stir the sky.',
     mid: true,
     shots: [
       'Dhuan in winter: snowy mountains in front of a sky of orange and pink ink',
@@ -129,6 +134,7 @@ export const sites: Project[] = [
     ],
     tricky: 'A picture link that works can still show the wrong thing. One early batch had a tropical beach labelled Halifax, so every house photo is now checked by eye.',
     stack: 'React, Tailwind CSS, Vite',
+    result: 'You do not buy a kitchen. You buy the walk home.',
     mid: true,
     shots: [
       'MapleNest home page with a painted Victorian house and a search bar',
@@ -150,6 +156,7 @@ export const sites: Project[] = [
     ],
     tricky: 'Two people have to compare answers without an account or a server. The answers travel inside the link itself, five digits long.',
     stack: 'React, Vite, CSS',
+    result: 'Every team has a gap. Five questions draw it.',
     shots: [
       'Velmesa: a headline, a team seen through the V of the logo, and soft coloured shapes',
       'Five answers and the shape they make, over the shape of a colleague',
@@ -167,33 +174,36 @@ export const sites: Project[] = [
     ],
     tricky: 'It had to open from a link in a family chat, with no app and no instructions. So it starts with one thing to press: a big gold seal.',
     stack: 'HTML, CSS, JavaScript',
+    result: 'A picture gets a thumbs up. A pair of gold doors gets opened.',
     mid: true,
     shots: [
       'Closed gold doors with a round seal in the middle',
       'The opened invitation: a small temple under a string of marigolds',
       'Both invitations on phones, closed and open',
     ],
+    link: { href: '/doors/index.html', label: 'Open the doors' }, live: true,
   },
 ]
 
 /** Smaller work: the stalls of the market. */
 export const stalls: Project[] = [
   {
-    slug: 'knowledge-bounty', wall: '#ffe08a', name: 'Knowledge Bounty', kind: 'Web app',
+    slug: 'knowledge-bounty', wall: '#e2b878', name: 'Knowledge Bounty', kind: 'Web app',
     line: 'Stuck at work? Put a bounty on it.',
     problem: 'Someone on your team already knows the answer. The hard part is finding out who.',
     built: [
       'Post what you are stuck on and what the helper gets for it, from a filter coffee to a movie ticket.',
-      'A teammate tears off the strip, you two talk, and only the one who asked can call it solved.',
+      'It goes up as a wanted poster. A teammate offers to help, you two talk, and only the one who asked can call it solved.',
       'The list of who helps the most is counted from bounties that were really solved.',
-      'Six looks to pick from, one of them called Punk.',
+      'Every name gets its own face, from old Japanese woodblock portraits.',
     ],
     tricky: 'Two people press the button in the same second. The database checks and claims in a single step, so exactly one gets it and the other is told so. A test sends twenty people at once.',
     stack: 'React, Node.js, Express, MongoDB',
+    result: 'The answer sits two desks away. Now there is a price on its head.',
     shots: [
-      'Knowledge Bounty: a yellow board with five notes to tear off, and who helps the most',
-      'Posting a bounty, in the Spring look',
-      'The same board in the Punk look',
+      'Knowledge Bounty: wanted posters nailed to a ship deck, and who helps the most',
+      'Posting a bounty at the harbour: the poster fills in as you type',
+      'The same board at night',
       'Knowledge Bounty on phones: the board, a chat, and what is solved',
     ],
     link: { href: 'https://knowledge-bounty.vercel.app', label: 'Open the demo' },
@@ -209,6 +219,7 @@ export const stalls: Project[] = [
     ],
     tricky: 'A stolen login can be used quietly for weeks. Here each renewal code works once. If a used one comes back, that session is closed.',
     stack: 'Node.js, Express, SQLite, AES-256-GCM, JWT',
+    result: 'Read the whole database. The secrets still look like noise.',
     shots: [
       'A green identity card with one detail revealed and two still hidden, using sample data',
       'The sign-in screen',
@@ -227,6 +238,7 @@ export const stalls: Project[] = [
     ],
     tricky: 'An early version gave 82 of 100 stranger photos somebody’s name. With a stricter match, tested on people it was not tuned on, it named 0 of 200 strangers. Those were tidy portraits, so a real classroom would be harder.',
     stack: 'Python, Flask, OpenCV, SQLite',
+    result: 'It would rather miss you than mistake you for somebody else.',
     shots: [
       'The register with seven sample people, while the webcam watches a cartoon cat and finds no face',
       'Adding a person, with the box that confirms they agreed',
@@ -244,6 +256,7 @@ export const stalls: Project[] = [
     ],
     tricky: 'Five versions of one thing easily end up as one version in five colours. Each of these has its own layout, not only its own palette.',
     stack: 'HTML, CSS, JavaScript',
+    result: 'Better to argue over five drawings than over one finished portal.',
     shots: [
       'Dark ticket-buying screen with four sample events and three ticket types',
       'The organiser screen: sales, orders and event creation',
@@ -265,6 +278,7 @@ export const stalls: Project[] = [
     ],
     tricky: 'Letting software email strangers on its own is a bad idea. The last step always belongs to a person.',
     stack: 'Python, Gemini API, Google Places API',
+    result: 'The robots do the legwork. A person presses send.',
     shots: [
       'A drafted email waiting for approval in the terminal, with a made-up business',
       'The list of found businesses with status and website score, all made up',
@@ -272,21 +286,22 @@ export const stalls: Project[] = [
     link: { href: 'https://github.com/nishitjayne/ai-lead-qualifier', label: 'Read the code' },
   },
   {
-    slug: 'ready', wall: '#ffc48f', name: 'Ready!', kind: 'App for phones and the web',
+    slug: 'ready', wall: '#e8a0a6', name: 'Ready!', kind: 'App for phones and the web',
     line: 'Say it to a microphone called Mike before you say it to an interviewer.',
     problem: 'Practising for interviews is dull, so people skip it. Then the first time they answer out loud is in the room.',
     built: [
       'Mike asks a real question. You speak or type, and see which points of a good answer you covered.',
       'Every point says why it matters, and one good answer can be read or listened to.',
-      'Up to three stars a question, and one star opens the next.',
+      'Every star you earn lights a bulb in the sign over the stage, and one star opens the next question.',
       'Pace, length and filler words, when you speak.',
     ],
     tricky: 'Judging an answer usually means sending it to a paid service. Here it stays on the phone: every point knows the words people use for it, and you can tick what it missed.',
     stack: 'React Native, Expo, TypeScript',
+    result: 'Be nervous in front of Mike. Be ready in front of them.',
     shots: [
-      'Ready! on a laptop: Mike the microphone beside the path of questions',
+      'Ready! on a laptop: Mike the microphone on his stage, and the questions as tickets',
       'After an answer: the stars, and each point with the reason it matters',
-      'Ready! on phones: the path, an answer, and the result',
+      'Ready! on phones: the stage, an answer, and the result',
     ],
     link: { href: 'https://github.com/nishitjayne/readyai', label: 'Read the code' },
   },

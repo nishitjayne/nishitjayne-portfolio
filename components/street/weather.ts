@@ -1,7 +1,9 @@
-/** The light over the street follows the real sun over Mumbai, and rain falls when somebody opens the water tank. */
+/** The street has the real sun and the real weather of Mumbai. Opening the water tank makes it rain, or stop. */
 import { BufferAttribute, BufferGeometry, LineSegments, ShaderMaterial } from 'three'
+import type { Outside } from '../../lib/weather.ts'
 import { random } from '../scene/kit.ts'
 import { air, GLSL } from '../scene/soft.ts'
+import { lines } from './lines.ts'
 
 const RAD = Math.PI / 180
 /** How high the sun stands over Mumbai, in degrees; below 0 it has set. Good to about half a degree. */
@@ -23,23 +25,33 @@ export const lightAt = (height: number) => ({ day: span(-3, 24, height) ** 0.7, 
 const asked: Record<string, number> = { day: 60, gold: 7, dusk: -3, night: -30 }
 const sky = () => (typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('sky'))
 let wound = false
-let pouring = false
+let pouring: boolean | undefined // as somebody wished; before that, as it really is
+let real: Outside | null = null
+/** Asks how it is over there. No answer, or a wished-for sky in the address, and the sky stays clear. */
+export async function ask() {
+  if (sky()) return
+  real = await fetch('/weather').then((r) => r.json()).catch(() => null)
+  if (real) lines.chai[0] = `${real.degrees} degrees out, and you want hot chai.`
+}
 /** The clock on the wall can be wound on by half a day, and back. */
 export const wind = () => { wound = !wound; return wound ? 'Half a day later.' : 'And back to the real time.' }
-export const open = () => { pouring = !pouring; return pouring ? 'Baarish!' : 'Okay, okay. Tap closed.' }
+export const open = () => { pouring = !(pouring ?? !!real?.rain); return pouring ? 'Baarish!' : 'Okay, okay. Tap closed.' }
 
-const now = { day: 0, night: 1, rain: 0, first: true }
+const now = { day: 0, night: 1, rain: 0, haze: 0, cloud: 0, first: true }
 /** Moves the light and the rain towards what they should be. `on` is how far down the street the visitor is: the walk ends at night, whenever it began. */
 export function weather(dt: number, on: number) {
   const word = sky()
-  const real = asked[word ?? ''] ?? sunHeight()
-  const goal = lightAt(wound ? -real || 1 : real)
+  const sun = asked[word ?? ''] ?? sunHeight()
+  const goal = lightAt(wound ? -sun || 1 : sun)
   const k = now.first || !dt ? 1 : 1 - Math.exp(-dt * 1.6)
   now.first = false
   now.day += (goal.day - now.day) * k
   now.night += (goal.night - now.night) * k
-  now.rain += ((pouring || word === 'rain' ? 1 : 0) - now.rain) * (1 - Math.exp(-dt * 0.9))
-  return { day: now.day * (1 - on * on * (3 - 2 * on)) * (1 - 0.45 * now.rain), night: now.night, rain: now.rain }
+  const slowly = 1 - Math.exp(-dt * 0.9)
+  now.rain += ((pouring === undefined ? (word === 'rain' ? 1 : (real?.rain ?? 0)) : +pouring) - now.rain) * slowly
+  now.haze += ((real?.haze ?? 0) - now.haze) * slowly
+  now.cloud += ((real?.cloud ?? 0) - now.cloud) * slowly
+  return { day: now.day * (1 - on * on * (3 - 2 * on)) * (1 - 0.45 * now.rain) * (1 - 0.25 * now.cloud), night: now.night, rain: now.rain, haze: now.haze, cloud: now.cloud }
 }
 
 /** Streaks that fall in a box round the visitor. Each knows only where it began; the graphics card does the rest. */

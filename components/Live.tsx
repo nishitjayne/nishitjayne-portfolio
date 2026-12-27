@@ -1,25 +1,73 @@
 'use client'
-import { useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import { ride } from './websites/now'
+
+type Site = { slug: string; name: string; href?: string }
 
 /**
- * The real website inside the screen on the merry-go-round. It loads only when asked for, over the film, which stays to
- * be seen until the real one is there. While it is open the ride stands still (see `tick` in stage.ts).
+ * The real websites on the merry-go-round. The one in front runs inside its screen and scrolls along with the ride: each
+ * site listens for that (a line in its index.html) and answers when it is ready. Until then the film of it is seen.
+ * Stepping in hands it to the visitor, to scroll and to press. The next one loads meanwhile, where there is room for it.
  */
-export function Live({ slug, name, href, wall }: { slug: string; name: string; href: string; wall: string }) {
+export function Live({ sites }: { sites: Site[] }) {
   const box = useRef<HTMLDialogElement>(null)
-  const [open, setOpen] = useState(false)
-  const [here, setHere] = useState(false)
+  const pane = useRef<HTMLDivElement>(null)
+  const [seat, setSeat] = useState(-1)
+  const [inside, setInside] = useState(false)
+  const [ready, setReady] = useState<Record<string, true>>({})
+  const front = sites[seat]
+
+  useEffect(() => {
+    ride.pane = pane.current
+    ride.turn = (to) => { setSeat(to); setReady((was) => { const keep = [to, to + 1].map((i) => sites[i]?.slug); return Object.fromEntries(Object.entries(was).filter(([slug]) => keep.includes(slug))) }) }
+    ride.step = () => {
+      const el = box.current!
+      const last = sites.findLastIndex((s) => document.getElementById(s.slug)!.offsetTop <= scrollY + innerHeight * 0.6)
+      if (ride.seat < 0) setSeat(Math.max(0, last)) // no 3D here: whichever the words are about
+      if (el.open) el.close()
+      el.showModal()
+      ride.inside = true
+      setInside(true)
+    }
+    const heard = (e: MessageEvent) => {
+      const from = [...pane.current!.querySelectorAll('iframe')].find((f) => f.contentWindow === e.source)
+      if (e.data !== 'ride' || !from) return
+      from.contentWindow!.postMessage({ ride: 'front' in from.dataset ? ride.at : 0 }, '*')
+      setTimeout(() => setReady((was) => ({ ...was, [from.dataset.slug!]: true })), 350) // it has drawn itself at the right height by then
+    }
+    addEventListener('message', heard)
+    return () => { removeEventListener('message', heard); Object.assign(ride, { pane: null, seat: -1, inside: false, turn: () => {}, step: () => {} }) }
+  }, [sites])
+
+  /** Out again. The box stays, so the website does not have to load a second time. */
+  const out = () => {
+    if (!ride.inside) return
+    ride.inside = false
+    setInside(false)
+    if (box.current!.open) box.current!.close()
+    box.current!.setAttribute('open', '')
+  }
+  const roomy = typeof window !== 'undefined' && innerWidth > 900 && !(navigator as { connection?: { saveData?: boolean } }).connection?.saveData
+  const there = front && ready[front.slug]
+  const loaded = [seat, ...(roomy && there && !inside ? [seat + 1] : [])].map((i) => sites[i]).filter((s) => s?.href)
   return (
-    <>
-      <a className="btn" href={href} target="_blank" rel="noopener" id={`live-${slug}`} aria-label={`Scroll it live: ${name}`} onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); setHere(false); setOpen(true); box.current?.showModal() }}>Scroll it live</a>
-      <dialog ref={box} className="live" aria-label={`${name}, the real website`} style={{ '--wall': wall } as CSSProperties} onClose={() => setOpen(false)} onClick={(e) => { if (e.target === box.current) box.current?.close() }}>
+    <dialog ref={box} className="live" open data-inside={inside || undefined} aria-label={front ? `${front.name}, the real website` : 'The real website'} aria-hidden={!inside} inert={!inside} onCancel={(e) => { e.preventDefault(); out() }} onClose={() => { if (!box.current!.open) out() }} onClick={(e) => { if (e.target === box.current) out() }}>
+      {inside && front && (
         <div className="live-bar">
-          <b role="status">{here ? `${name}, live` : `${name} is on its way`}</b>
-          <a className="btn quiet" href={href} target="_blank" rel="noopener">New tab</a>
-          <button type="button" className="btn" onClick={() => box.current?.close()}>Close</button>
+          <b>{front.name}</b>
+          <a className="btn quiet" href={front.href} target="_blank" rel="noopener">New tab</a>
+          <button type="button" className="btn" onClick={out}>Back to the ride</button>
         </div>
-        <div className="live-screen">{open && <iframe src={href} title={`${name}, the real website`} onLoad={() => setHere(true)} sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox" allow="fullscreen" />}</div>
-      </dialog>
-    </>
+      )}
+      <div ref={pane} className="live-pane" data-here={there || inside ? '' : undefined}>
+        {loaded.map((s) => <iframe key={s.slug} src={s.href} title={`${s.name}, the real website`} data-slug={s.slug} data-front={s === front ? '' : undefined} sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox" allow="fullscreen" />)}
+      </div>
+    </dialog>
   )
+}
+
+/** Walks into the front screen. Without scripts, or with a key held down, it is a link like any other. */
+export function StepIn({ slug, name, href }: { slug: string; name: string; href: string }) {
+  const go = (e: MouseEvent) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); ride.step() }
+  return <a className="btn" href={href} target="_blank" rel="noopener" id={`live-${slug}`} aria-label={`Step inside: ${name}`} onClick={go}>Step inside</a>
 }

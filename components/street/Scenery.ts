@@ -13,7 +13,7 @@ import { along, arrive, climb, LENGTH } from './plan.ts'
 import street, { GAP, wide as half } from './set.ts'
 import { signs } from './shops.ts'
 import { stops } from './stops.ts'
-import { rain, weather } from './weather.ts'
+import { ask, rain, weather } from './weather.ts'
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
 
@@ -63,6 +63,7 @@ const make: Make = async (go) => {
   for (const t of things) scene.add(t.hit)
 
   const falling = rain()
+  ask()
   scene.add(falling)
   const glows = scene.children.filter((o) => (o as Sprite).isSprite) as Sprite[]
   let bright = -1
@@ -84,15 +85,16 @@ const make: Make = async (go) => {
       const screens = f.walk * LENGTH
       const [stop, near, up] = [along(screens), arrive(screens), climb(screens)]
       const at = stop * GAP
-      const { day, night, rain: wet } = weather(f.dt, Math.min(1, stop / 5))
+      const { day, night, rain: wet, haze, cloud } = weather(f.dt, Math.min(1, stop / 5))
       const late = mix(night * 0.45, 1, Math.min(1, (stop / 6) * 0.72 + up * 0.28))
       air.day.value = day
       air.rain.value = wet
+      air.cloud.value = cloud
       falling.visible = wet > 0.02
       if (Math.abs(day - bright) > 0.004) { bright = day; for (const s of glows) s.material.opacity = 1 - 0.9 * day }
       air.late.value = late
       air.indoors.value = 0
-      air.near.value = mix(0.0075, 0.0048, up)
+      air.near.value = mix(0.0075, 0.0048, up) * (1 + haze)
       air.sky.value.setRGB(mix(mix(0.115, 0.046, late), 0.66, day), mix(mix(0.175, 0.068, late), 0.8, day), mix(mix(0.33, 0.15, late), 0.98, day))
       air.who.value = at
       air.dim.value = mix(0.62, 1, up)

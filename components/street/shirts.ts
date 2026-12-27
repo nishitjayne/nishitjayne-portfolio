@@ -1,4 +1,4 @@
-/** The two shirts in the study: Barcelona from behind, with a name on it, and India's cricket blue from the front. */
+/** The two shirts in the study, both from behind: Messi's ten for Barcelona and Dhoni's seven for India. */
 import { letters, print } from '../scene/print.ts'
 
 const SIZE = 512
@@ -82,11 +82,11 @@ export const shirts = () => print(SIZE * 2, SIZE, (c) => {
     c.strokeStyle = gold
     c.lineWidth = 20
     c.stroke(new Path2D('M400 118 C430 164 570 164 600 118'))
-    say(c, 'NISHIT', 300, 92, gold, 750)
+    say(c, 'MESSI', 300, 104, gold, 750)
     say(c, '10', 640, 400, gold)
   })
   c.translate(1000, 0)
-  shirt(c, 150, () => {
+  shirt(c, 34, () => {
     const g = c.createLinearGradient(0, 120, 0, 920)
     for (const [at, ink] of [[0, '#2f7fe0'], [0.55, '#1c5fc6'], [1, '#123f94']] as const) g.addColorStop(at, ink)
     c.fillStyle = g
@@ -96,12 +96,10 @@ export const shirts = () => print(SIZE * 2, SIZE, (c) => {
     for (const [ink, wide] of [['#eef1f4', 30], ['#2f8a4e', 12]] as const) { c.strokeStyle = ink; c.lineWidth = wide; for (const d of ['M282 400 C292 320 306 240 340 150', 'M718 400 C708 320 694 240 660 150']) c.stroke(new Path2D(d)) }
     c.fillStyle = '#eef1f4'
     for (const d of CUFFS) c.fill(new Path2D(d))
-    // the inside of the back shows in the neck
-    c.fillStyle = '#143f8d'
-    c.fill(new Path2D('M404 122 C430 150 570 150 596 122 C574 250 426 250 404 122'))
     c.strokeStyle = '#ee7423'
-    c.lineWidth = 24
-    c.stroke(new Path2D('M400 112 C424 262 576 262 600 112'))
-    say(c, 'INDIA', 520, 176, '#f6f4ee')
+    c.lineWidth = 20
+    c.stroke(new Path2D('M400 118 C430 164 570 164 600 118'))
+    say(c, 'DHONI', 300, 104, '#f6f4ee', 750)
+    say(c, '7', 640, 400, '#f6f4ee')
   })
 })

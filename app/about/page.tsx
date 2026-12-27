@@ -35,7 +35,7 @@ export default function About() {
       <div className="about">
         <Facts of={facts.about} />
         <h1>Hello, I&rsquo;m Nishit.</h1>
-        <Image src="/study.webp" alt="My study in the house on the street: two screens full of code, a guitar, a Barcelona jersey and an India cricket jersey on the wall" width={1920} height={1440} sizes="100vw" loading="eager" fetchPriority="high" />
+        <Image src="/study.webp" alt="My study in the house on the street: two screens full of code, a guitar, a Barcelona jersey with Messi and 10 on it and an India cricket jersey with Dhoni and 7" width={1920} height={1440} sizes="100vw" loading="eager" fetchPriority="high" />
         <section className="intro">
           <p className="lead">I build software for places where the spreadsheet has stopped coping.</p>
           <p>One example: Mezvo sells bags at stalls where the internet drops in the middle of a sale. Their app had to work without it, so it does.</p>

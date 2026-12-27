@@ -48,7 +48,7 @@ export const facts = {
       '@id': at(p),
       name: p.name,
       description: p.line,
-      url: p.link?.href ?? at(p),
+      url: p.link ? new URL(p.link.href, HOME).href : at(p),
       mainEntityOfPage: at(p),
       image: `${HOME}/work/${p.slug}-1.webp`,
       keywords: p.stack,

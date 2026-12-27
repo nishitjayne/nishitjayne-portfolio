@@ -32,14 +32,14 @@ export function sky() {
         // long evening clouds, lit from below by the last light
         vec2 p = d.xz / (max(d.y, 0.) + .22);
         float drift = time * .0016;
-        float cloud = texture2D(grain, p * vec2(.035, .085) + vec2(drift, .1)).g * .65 + texture2D(grain, p * vec2(.09, .21) + vec2(drift * 1.7, .4)).r * .35;
-        cloud = smoothstep(.47, .78, cloud) * smoothstep(.02, .16, d.y) * smoothstep(.95, .3, d.y);
+        float puffs = texture2D(grain, p * vec2(.035, .085) + vec2(drift, .1)).g * .65 + texture2D(grain, p * vec2(.09, .21) + vec2(drift * 1.7, .4)).r * .35;
+        puffs = smoothstep(.47, .78, puffs) * smoothstep(.02, .16, d.y) * smoothstep(.95, .3, d.y);
         vec3 edge = mix(vec3(.42, .17, .13), vec3(.04, .042, .08), late) * (.35 + .65 * exp(-max(d.y, 0.) * 5.)) + vec3(.03, .05, .11) * (1. - late * .7);
-        edge = mix(edge, mix(vec3(1.05, 1.02, .98), vec3(.34, .38, .44), rain), day);
-        cloud = mix(cloud, 1., rain * .75 * smoothstep(-.05, .2, d.y));
-        c = mix(c, edge, cloud * .62);
+        edge = mix(edge, mix(vec3(1.05, 1.02, .98), vec3(.34, .38, .44), max(rain, cloud * .5)), day);
+        puffs = mix(puffs, 1., max(rain * .75, cloud * .7) * smoothstep(-.05, .2, d.y));
+        c = mix(c, edge, puffs * .62);
         vec2 q = vec2(atan(d.x, -d.z), d.y) * 58.;
-        c += (star(q) + .6 * star(q * 1.7 + 9.)) * smoothstep(.10, .5, d.y) * (.12 + .88 * late) * (1. - day) * (1. - cloud) * vec3(.85, .92, 1.);
+        c += (star(q) + .6 * star(q * 1.7 + 9.)) * smoothstep(.10, .5, d.y) * (.12 + .88 * late) * (1. - day) * (1. - puffs) * vec3(.85, .92, 1.);
         gl_FragColor = vec4(c, 1.);
         ${FINISH}
       }`,
