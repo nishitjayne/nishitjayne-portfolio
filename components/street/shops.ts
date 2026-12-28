@@ -1,7 +1,9 @@
 /** The buildings, each in its own coordinates: the middle of its front is 0, the pavement is at 0.2. */
-import { CircleGeometry, ConeGeometry, CylinderGeometry, IcosahedronGeometry, RingGeometry, SphereGeometry, TorusGeometry } from 'three'
+import { BufferAttribute, BufferGeometry, CircleGeometry, ConeGeometry, CylinderGeometry, IcosahedronGeometry, RingGeometry, SphereGeometry, TorusGeometry } from 'three'
 import { random, type Kit, type Point } from '../scene/kit.ts'
 import { arch, awning, bulbs, cornice, disc, frame, gooseneck, LAMP, louvre, pane, plant, rail, rod, room, round, tube, wall, WARM, type Span } from '../scene/parts.ts'
+import { den } from './den.ts'
+import { chair, guitar, keys } from './home.ts'
 
 const FLOOR = 0.2
 type Hole = [number, number, number, number]
@@ -87,7 +89,7 @@ function mezvo(k: Kit) {
   for (const x of [-1, 1]) k.box([x, 2.82, -1.3], [1.1, 0.03, 0.14], '#ffe0b0', { of: 'glow', cell: 9, faces: 'b', ghost: true })
 
   // the sign and its lamps
-  k.box([0, 2.86, 0.1], [4.0, 0.56, 0.12], crimson, { cell: 0.2 })
+  k.box([0, 2.86, 0.1], [4.0, 0.56, 0.12], '#7d1720', { cell: 0.2 })
   k.box([0, 3.16, 0.12], [4.12, 0.05, 0.18], '#d9b36a', { cell: 0.3 })
   k.box([0, 2.56, 0.12], [4.12, 0.05, 0.18], '#d9b36a', { cell: 0.3 })
   awning(k, [-2.0, 2.0], 2.52, 0.12, [crimson, '#ecdfc4'], { out: 0.95, drop: 0.36, stripe: 0.286 })
@@ -282,7 +284,7 @@ function dispatch(k: Kit) {
   k.box([0, 0.27, 0.06], [4.4, 0.14, 0.34], '#8d877b', { of: 'plaster' })
 
   // the sign band, held between two fins
-  k.box([-0.55, 2.94, 0.12], [3.3, 0.5, 0.18], teal, { cell: 0.2 })
+  k.box([-0.55, 2.94, 0.12], [3.3, 0.5, 0.18], '#124440', { cell: 0.2 })
   for (const y of [2.67, 3.2]) k.box([-0.55, y, 0.14], [3.4, 0.045, 0.24], white, { of: 'plaster', cell: 0.3 })
   for (const x of [-1.7, -0.55, 0.6]) gooseneck(k, x, 3.27, 0.08, 2.2)
 
@@ -429,7 +431,7 @@ function market(k: Kit) {
   k.box([0, 0.25, 0.1], [6.3, 0.1, 0.42], '#7d766d', { of: 'plaster' })
 
   // the hall: bright, warm and full
-  room(k, [-3.0, 3.0], [0.3, 3.4], [-4.4, -0.36], { floor: '#8a7a68', walls: '#c9a878', ceiling: '#6a4e36' })
+  room(k, [-2.84, 2.84], [0.3, 3.4], [-4.4, -0.36], { floor: '#8a7a68', walls: '#c9a878', ceiling: '#6a4e36' })
   for (const [x, y, z, power] of [[-1.98, 2.35, -1.4, 7], [0, 2.75, -1.6, 10], [1.98, 2.35, -1.4, 7], [-1, 2.6, -3.2, 6], [1, 2.6, -3.2, 6]]) {
     k.put(new SphereGeometry(0.075, 10, 8), '#ffdca6', { at: [x, y, z], of: 'glow', ghost: true })
     k.put(new ConeGeometry(0.2, 0.12, 14, 1, true), teal, { at: [x, y + 0.1, z], of: 'metal', ghost: true })
@@ -459,7 +461,7 @@ function market(k: Kit) {
   }
 
   // the band with the name, then the gable
-  k.box([0, 3.66, 0.08], [3.5, 0.52, 0.14], teal, { cell: 0.22 })
+  k.box([0, 3.66, 0.08], [3.5, 0.52, 0.14], '#124440', { cell: 0.22 })
   for (const y of [3.38, 3.94]) k.box([0, y, 0.1], [3.62, 0.05, 0.2], brass, { of: 'metal', cell: 0.4 })
   for (const x of [-1.2, 0, 1.2]) gooseneck(k, x, 4.04, 0.04, 2.2)
   for (const s of [-1, 1]) { // round windows left and right of it
@@ -499,6 +501,21 @@ function market(k: Kit) {
 /** The two screens on the desk: where they stand, how big they are, and how far they are turned. */
 export const SCREENS = [[-1.0, 0.8, 0.48, 0.07], [-0.24, 0.6, 0.4, -0.22]] as const
 
+/** A paper star with a light in it, as they hang in the lanes of Khotachiwadi: ten folds in front, ten behind, in two inks. */
+function star(k: Kit, at: Point, r: number) {
+  const rim = Array.from({ length: 11 }, (_, i): Point => { const [a, far] = [Math.PI / 2 + (i * Math.PI) / 5, i % 2 ? r * 0.46 : r]; return [Math.cos(a) * far, Math.sin(a) * far, 0] })
+  for (const [fold, ink] of ['#ffb36b', '#f0603c'].entries()) {
+    const corners = rim.slice(1).flatMap((b, i) => (i % 2 === fold ? [[0, 0, r * 0.34], rim[i], b, [0, 0, r * -0.34], b, rim[i]] : [])).flat()
+    const g = new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(corners), 3))
+    g.computeVertexNormals()
+    k.put(g, ink, { at, of: 'glow', ghost: true })
+  }
+  const [x, y, z] = at
+  rod(k, [x, y + r, z], [x, y + r + 0.22, z], 0.005, '#1b1c20')
+  for (const i of [4, 6]) for (const d of [-0.012, 0.012]) rod(k, [x + rim[i][0], y + rim[i][1], z], [x + rim[i][0] + d, y + rim[i][1] - r * 0.6, z], 0.006, '#e8b93a', { of: 'cloth' })
+  k.lamp({ at, color: '#ff8a50', power: 2.4, r: 0.1 })
+}
+
 /** Nishit's House: a blue and white Khotachiwadi bungalow. The study faces the street. */
 function house(k: Kit) {
   const [white, blue, deep, wood] = ['#d9d6cc', '#3f7296', '#2b4f6b', '#6b4630']
@@ -531,14 +548,13 @@ function house(k: Kit) {
     k.box([0, 0.01, 0.03], [0.24, 0.02, 0.16], '#24262c', { cell: 9 })
     k.box([0, 0.2 + h / 2, 0.02], [w + 0.05, h + 0.05, 0.04], '#24262c', { cell: 9 })
   })
-  k.box([-0.98, 1.418, -1.88], [0.5, 0.025, 0.16], '#d8d8dc', { cell: 0.25 })
+  k.box([-0.98, 1.416, -1.88], [0.5, 0.02, 0.17], '#a9a9ad', { cell: 0.25 })
+  keys(k, [-0.98, 1.432, -1.88], '#eceae6')
   k.box([-0.62, 1.418, -1.88], [0.07, 0.03, 0.11], '#d8d8dc', { cell: 9 })
-  k.put(tube(0.045, 0.1, 12, 0.05), '#b03a34', { at: [-1.32, 1.455, -1.98] })
-  // a game pad: two grips and a bar
-  k.inside({ at: [-0.3, 1.43, -1.86], turn: [0, 0.35, 0] }, () => {
-    k.box([0, 0, 0], [0.11, 0.032, 0.062], '#e2e2e6', { cell: 9 })
-    for (const s of [-1, 1]) { k.put(new SphereGeometry(0.034, 10, 8), '#e2e2e6', { at: [s * 0.062, -0.002, 0.018], scale: [0.85, 0.6, 1.4] }); k.put(tube(0.011, 0.02, 8), '#3a3f4e', { at: [s * 0.03, 0.022, 0.014], ghost: true }) }
-  })
+  k.put(tube(0.04, 0.1, 18, 0.045), '#b03a34', { at: [-1.32, 1.455, -1.98] })
+  k.put(new CircleGeometry(0.04, 18), '#a8693a', { at: [-1.32, 1.507, -1.98], turn: [-Math.PI / 2, 0, 0], ghost: true })
+  k.put(new TorusGeometry(0.028, 0.0065, 6, 16), '#b03a34', { at: [-1.262, 1.455, -1.965], turn: [0, -0.3, 0], ghost: true })
+  k.put(tube(0.065, 0.016, 20, 0.055), blue, { at: [0.12, 1.413, -2.2], of: 'metal' })
   rod(k, [0.12, 1.4, -2.2], [0.12, 1.82, -2.3], 0.014, '#c9b37a')
   k.put(new ConeGeometry(0.13, 0.15, 14, 1, true), blue, { at: [0.08, 1.82, -2.18], turn: [0.5, 0, 0.2], of: 'metal' })
   k.put(new SphereGeometry(0.04, 8, 6), '#ffe0b0', { at: [0.08, 1.77, -2.15], of: 'glow', ghost: true })
@@ -546,13 +562,7 @@ function house(k: Kit) {
   k.lamp({ at: [mid, 3.0, -1.25], color: WARM, power: 30, across: [0.9, 0, 0], up: [0, 0, 0.5] })
   k.put(tube(0.3, 0.2, 24, 0.2), '#f0d9a8', { at: [mid, 2.94, -1.2], of: 'glow', ghost: true })
   k.lamp({ at: [-0.75, 1.75, -2.1], color: '#8fb4ff', power: 3.2, across: [0.6, 0, 0], up: [0, 0.22, 0] })
-  // the chair, turned as if somebody just got up
-  k.inside({ at: [-0.78, 0, -1.42], turn: [0, 0.6, 0] }, () => {
-    k.put(tube(0.23, 0.06, 18), deep, { at: [0, 1.12, 0], of: 'cloth' })
-    k.put(new SphereGeometry(0.2, 22, 14), deep, { at: [0, 1.36, 0.21], scale: [1, 0.86, 0.17], of: 'cloth', turn: [0.12, 0, 0] })
-    rod(k, [0, 1.1, 0], [0, 0.7, 0], 0.025, '#77797d')
-    for (let i = 0; i < 5; i++) rod(k, [0, 0.74, 0], [Math.sin(i * 1.257) * 0.26, 0.69, Math.cos(i * 1.257) * 0.26], 0.018, '#77797d')
-  })
+  chair(k, [-0.78, low + 0.04, -1.42], 0.6, deep)
   // a low shelf for books, with a puzzle, a planet and a plant on top
   for (const x of [0.28, 1.02]) k.box([x, 1.07, -2.32], [0.03, 0.82, 0.3], wood, { of: 'wood', cell: 0.3 })
   for (const y of [0.71, 1.09, 1.48]) k.box([0.65, y, -2.32], [0.77, 0.035, 0.3], wood, { of: 'wood', cell: 0.3 })
@@ -573,13 +583,7 @@ function house(k: Kit) {
   k.put(new SphereGeometry(0.062, 18, 12), '#d9b98a', { at: [0.67, 1.625, -2.28] })
   k.put(new RingGeometry(0.08, 0.115, 30), '#e9d3a4', { at: [0.67, 1.625, -2.28], turn: [-1.2, 0.25, 0], ghost: true })
   plant(k, [0.92, 1.497, -2.3], 0.5, { seed: 12, leaf: '#5f8c4a' })
-  k.inside({ at: [-1.94, 0.95, -2.2], turn: [-0.14, 0.2, 0.05], scale: 0.86 }, () => {
-    k.put(new SphereGeometry(0.21, 20, 12), '#a5622b', { scale: [1, 1, 0.32], of: 'wood' })
-    k.put(new SphereGeometry(0.16, 20, 12), '#a5622b', { at: [0, 0.27, 0], scale: [1, 1, 0.4], of: 'wood' })
-    k.put(new CircleGeometry(0.06, 20), '#22160f', { at: [0, 0.14, 0.075] })
-    k.box([0, 0.62, 0.03], [0.05, 0.7, 0.035], '#4a2f1c', { of: 'wood', cell: 9 })
-    k.box([0, 1.0, 0.03], [0.09, 0.14, 0.035], '#4a2f1c', { of: 'wood', cell: 9 })
-  })
+  guitar(k, [-1.94, low + 0.04, -2.16], 0.25)
   k.box([mid, low + 0.055, -1.05], [2.3, 0.02, 1.1], '#8f3f3f', { of: 'cloth' })
   k.box([mid, 2.46, -2.48], [0.6, 0.5, 0.05], wood, { of: 'wood', cell: 0.2 }) // the frame round the planet
 
@@ -595,23 +599,20 @@ function house(k: Kit) {
   rail(k, [-2.45, -0.95], low + 0.04, 1.2, 0.66, white, { every: 0.16 })
   rail(k, [-0.85, 0.9], low + 0.04, 1.2, 0.66, white, { every: 0.16 })
   k.box([0, 3.44, 0.62], [5.5, 0.06, 1.62], '#a04a33', { of: 'tiles', turn: [0.2, 0, 0], cell: 0.35 })
+  star(k, [-2.74, 2.72, 1.3], 0.27)
+  // the helmet for the Trident waits on the rail
+  k.inside({ at: [-1.98, low + 0.86, 1.2], turn: [0, 0.5, 0] }, () => {
+    const [shell, glass] = [new SphereGeometry(1, 22, 16, 0, Math.PI * 2, 0, 2.3), new SphereGeometry(1.02, 14, 8, 0.75, 1.64, 1.15, 0.72)]
+    k.put(shell, '#f2b616', { scale: [0.118, 0.128, 0.14], of: 'lacquer' })
+    k.put(glass, '#10141c', { scale: [0.118, 0.128, 0.14], of: 'glass', ghost: true })
+    for (const x of [-0.03, 0.03]) k.put(new TorusGeometry(1, 0.05, 5, 26, 2.4), '#121317', { at: [x, 0, 0], scale: [0.131, 0.131, 0.143], turn: [0, Math.PI / 2, 0], of: 'lacquer', ghost: true })
+  })
   k.put(new SphereGeometry(0.06, 10, 8), '#ffd9a0', { at: [1.76, 2.92, 0.62], of: 'glow', ghost: true })
   k.lamp({ at: [1.76, 2.84, 0.62], color: LAMP, power: 4, r: 0.07 })
   plant(k, [2.32, low + 0.04, 0.9], 1.1, { seed: 9, leaf: '#4d7d44' })
   plant(k, [-2.25, low + 0.04, 0.6], 1.2, { seed: 10, leaf: '#5f8c4a', bloom: '#e0a43c' })
 
-  // upstairs
-  const windows: Hole[] = [[-1.85, -0.95, 3.98, 5.0], [-0.42, 0.42, 3.98, 5.0], [0.95, 1.85, 3.98, 5.0]]
-  wall(k, [-half, half], [first, second], 0, '#b7c3c9', { holes: windows })
-  windows.forEach((h, i) => {
-    const [l, r, b, t] = h
-    pane(k, h, -0.14, ['#8a5426', '#c9813a', '#4d5f86'][i], { bars: [1, 1], ink: white, curtain: ['', '#e0b070', ''][i] })
-    frame(k, h, 0, white, { bar: 0.09, deep: 0.06, sill: true })
-    louvre(k, l - 0.02, [b, t], -(r - l) / 2, 0.05, blue, 0.18)
-    louvre(k, r + 0.02, [b, t], (r - l) / 2, 0.05, blue, -0.24)
-  })
-  k.box([0, 3.72, 0.1], [3.9, 0.06, 0.26], white, { of: 'wood', cell: 0.5 })
-  for (const x of [-1.4, -1.1, 1.1, 1.42, 1.7]) plant(k, [x, 3.75, 0.14], 0.55, { seed: Math.round(x * 10) + 40, leaf: '#4d7d44', bloom: x > 0 ? '#d5476a' : '#e8e0d0' })
+  den(k, white, blue)
   // the roof: clay tiles, a small gable, a vane
   k.box([0, 6.0, -0.95], [5.9, 0.09, 2.95], '#a8492f', { of: 'tiles', turn: [0.62, 0, 0], cell: 0.35 })
   k.box([0, second + 0.02, 0.24], [5.9, 0.12, 0.08], white, { of: 'wood', cell: 0.5 })
@@ -651,6 +652,8 @@ export const shops = [mezvo, spacegrow, dispatch, websites, market, house, plot]
 
 /** The painted names over the doors. */
 export const signs: { stop: number; text: string; at: Point; size: [number, number]; ink: string; shade: string; glow?: number }[] = [
+  { stop: 0, text: 'Chai', at: [-5.3, 0.87, 1.2], size: [1.5, 0.4], ink: '#ffdf9a', shade: '#3c0d0a', glow: 1 },
+  { stop: 4, text: 'Vada Pav', at: [-5.5, 0.87, 1.2], size: [1.5, 0.4], ink: '#ffdf9a', shade: '#0c2438', glow: 1 },
   { stop: 0, text: 'Mezvo Bags', at: [0, 2.86, 0.166], size: [3.9, 0.52], ink: '#f6e3b4', shade: '#5c0f16' },
   { stop: 1, text: 'SpaceGrow Media', at: [0, 2.91, 0.176], size: [3.9, 0.48], ink: '#f3ead2', shade: '#14173b' },
   { stop: 2, text: 'Dispatch Desk', at: [-0.55, 2.935, 0.216], size: [3.2, 0.46], ink: '#f5ecd6', shade: '#123b3a' },

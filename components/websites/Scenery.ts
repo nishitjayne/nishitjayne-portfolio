@@ -8,7 +8,7 @@ import { Kit, type Point } from '../scene/kit.ts'
 import { sky, wetRoad } from '../scene/outside.ts'
 import { LAMP, rod, WARM } from '../scene/parts.ts'
 import { air, soft } from '../scene/soft.ts'
-import type { Make, Thing } from '../scene/stage.ts'
+import type { Make, Scenery, Thing } from '../scene/stage.ts'
 import { rickshaw } from '../scene/toys.ts'
 import { moods, spill } from './moods.ts'
 import { pin, ride as talk } from './now.ts'
@@ -134,11 +134,12 @@ const make: Make = async (go, soon) => {
 
   // cats and autos instead of horses
   const things: Thing[] = []
+  const auto = kit((k) => k.inside({ scale: 0.62, at: [0, -0.55, 0] }, () => rickshaw(k)))
   const riders = Array.from({ length: SEATS }, (_, i) => {
     const a = ((i + 0.5) * TAU) / SEATS
     const lamps: [Point, string, number][] = [[[2.5, 5, FAR + 4.5], WARM, 52], [[-3, 4.4, FAR + 3], LAMP, 26]]
     const m = new Group()
-    if (i % 2) m.add(new Mesh(kit((k) => k.inside({ scale: 0.62, at: [0, -0.55, 0] }, () => rickshaw(k))), soft({ both: true, lamps })))
+    if (i % 2) m.add(new Mesh(auto, soft({ both: true, lamps })))
     else {
       const { mesh } = cat([CHARCOAL, GINGER, SILVER][i / 2], lamps, LEAP, true)
       const saddle = new Mesh(kit((k) => k.put(new SphereGeometry(1, 20, 10, 0, TAU, 0, 1.3), ['#a3323b', '#2f6f8f', '#7a2442'][i / 2], { at: [0.005, 0.262, 0], scale: [0.1, 0.082, 0.073], of: 'cloth' })), soft({ both: true, lamps }))
@@ -150,8 +151,9 @@ const make: Make = async (go, soon) => {
     m.add(box)
     ride.add(m)
     const kind = i % 2 ? 'auto' : 'cat'
-    things.push({ hit: box, label: i % 2 ? 'Hail the auto' : 'Pet the cat', tap: turns(SAY[kind]) })
-    return m
+    const [rider, say] = [{ m, hop: 9 }, turns(SAY[kind])]
+    things.push({ hit: box, label: i % 2 ? 'Hail the auto' : 'Pet the cat', tap: () => { rider.hop = 0; return say() } })
+    return rider
   })
 
   const made: Partial<Record<'wide' | 'tall', ReturnType<typeof screens>>> = { [narrow ? 'tall' : 'wide']: screens(narrow, pages) }
@@ -176,6 +178,7 @@ const make: Make = async (go, soon) => {
   let dots = [0, 0]
   let [full, scale] = [0, 1] // how high the screen is for whoever steps inside, and how large the website is on it
   let [inside, seat, calmFor, resting, tallness, sent, was] = [0, -2, 0, 0, 900, -1, 0]
+  let met: HTMLElement | null = null // the box of the page that shows the ride now
   const [ink, to] = [new Color(), new Color()]
   /** How far the camera is from a screen that takes up `px` dots of the window's height. */
   const distance = (px: number, high: number) => (high * base.h) / px / 2 / Math.tan((camera.fov * Math.PI) / 360)
@@ -225,14 +228,15 @@ const make: Make = async (go, soon) => {
       const [across, down] = [screen.w + 0.36, screen.h + 0.36]
       const metre = Math.min((end - top) / down, (wide ? w - 2 * side - words - Math.max(28, w * 0.024) : w - side) / across)
       // a visitor who asks for larger letters gets them on every website too, and with them the room to fit: SpaceGrow's top bar lost its last button
-      const letters = talk.pane ? parseFloat(getComputedStyle(talk.pane).fontSize) : 16
+      met = talk.pane
+      const letters = met ? parseFloat(getComputedStyle(met).fontSize) : 16
       dots = screen.dots.map((n) => Math.round(n * Math.max(1, letters / 16)))
       // inside, the screen fills the window below the bar
       full = Math.min(h - 64 - (wide ? 20 : 8), ((w - (wide ? 40 : 0)) * screen.h) / screen.w)
       const step = (wide ? 8 : 1) / devicePixelRatio // 8 dots across are 5 down: both sides come out whole
       scale = (Math.ceil((full * screen.w) / screen.h / step) * step) / dots[0]
       // a website paints the dots that whoever steps inside sees of it: with those of the whole window its own 3D painted up to three times as many as are seen, all in the time of the ride. Shown larger or smaller than it is painted, its letters are soft in there and its lists and calendars open in the wrong place. Painting it anew on the way in is a stop
-      if (talk.pane) { talk.pane.style.setProperty('--dots', `${wide && fewer ? scale : 1}`); Object.assign(talk.pane.style, { width: `${dots[0]}px`, height: `${dots[1]}px` }) } // from the start, or the first website has to lay itself out again when the visitor comes
+      if (met) { met.style.setProperty('--dots', `${wide && fewer ? scale : 1}`); Object.assign(met.style, { width: `${dots[0]}px`, height: `${dots[1]}px` }) } // from the start, or the first website has to lay itself out again when the visitor comes
       Object.assign(place, { x: wide ? w - side - (metre * across) / 2 : w / 2, y: (top + end) / 2, d: distance(metre * screen.h, screen.h) })
       rested = laid = false
       const kind = wide ? 'wide' : 'tall'
@@ -247,7 +251,9 @@ const make: Make = async (go, soon) => {
     },
     rest: () => rested && talk.inside,
     pace: () => (halt ? 0 : Math.max(sway, 1e-3)),
-    frame({ walk, time, dt, mouse }) {
+    frame(this: Scenery, { walk, time, dt, mouse }) {
+      // the stage keeps the ride while the visitor is elsewhere, and shows it again before the new page has handed over its box. That has no size yet and no website in it, so nothing of the last visit counts
+      if (talk.pane !== met) { [inside, seat, calmFor, resting, sent] = [0, -2, 0, 0, -1]; this.resize(base.w, base.h) }
       const s = walk * LENGTH
       const [near, away] = [arrive(s), leave(s)]
       const far = Math.max(1 - near, away)
@@ -283,7 +289,7 @@ const make: Make = async (go, soon) => {
       shown!.frame(time, front, (i) => read(i, s))
       // the house lights go down for the film
       paint.uniforms.power.value = mix(mix(0.62, 0.24, here), 1, far)
-      riders.forEach((m, i) => { m.position.y = 2.15 + Math.sin(time * 1.5 + i * 2.1) * 0.42 })
+      riders.forEach((r, i) => { r.hop += dt; r.m.position.y = 2.15 + Math.sin(time * 1.5 + i * 2.1) * 0.42 + Math.abs(Math.sin(r.hop * 7)) * 0.5 * Math.exp(-r.hop * 3) }) // whoever is pressed hops
 
       // a step back while the next one comes round
       const pull = Math.sin((front % 1) * Math.PI)
@@ -294,7 +300,7 @@ const make: Make = async (go, soon) => {
       const website = seat < 0 ? undefined : pane?.querySelector<HTMLIFrameElement>(`[data-front][data-slug=${sites[seat].slug}]`)
       // the camera stands still in front of it, so it is the only thing that has to run smoothly
       const real = !!website && still && !!pane?.hasAttribute('data-here')
-      sway += (Number(!real) - sway) * (dt ? 1 - Math.exp(-dt * 9) : 1)
+      sway += (Number(!real) - sway) * (dt ? 1 - Math.exp(-dt * (real ? 26 : 9)) : 1) // still within a fifth of a second: until then two 3D pictures share the graphics card
       if (sway < 0.004) sway = 0
       halt = real && !sway && !film && (inside === 0 || inside === 1)
       const free = (1 - inside) * sway
@@ -316,7 +322,7 @@ const make: Make = async (go, soon) => {
           laid = halt
           talk.at = read(seat, s)
           // whatever holds the computer up waits until the visitor rests, or is halfway down; a phone waits longer, for not everybody goes on
-          if (real && inside === 0 && (talk.at > (wide ? 0.5 : 0.8) || (resting > 0.25 && (wide || talk.at > 0.5)))) { talk.calm(seat); shown!.near(seat, wide ? 2 : 1) } // a wide window shows the one after the next too, while the ride turns
+          if (real && inside === 0 && (talk.at > (wide ? 0.5 : 0.8) || (resting > 0.9 && (wide || talk.at > 0.5)))) { talk.calm(seat); shown!.near(seat, wide ? 2 : 1) } // a wide window shows the one after the next too, while the ride turns
           if (talk.inside) sent = -1 // its own scrolling counts in there; back outside it follows the ride again
           else if (talk.at !== sent) { sent = talk.at; website.contentWindow?.postMessage({ ride: sent }, '*') }
         }

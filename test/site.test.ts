@@ -4,25 +4,34 @@ import assert from 'node:assert/strict'
 import { existsSync, globSync, readdirSync, readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import sharp from 'sharp'
+import { Vector3 } from 'three'
 import { clients, everything, sites, stalls } from '../lib/projects.ts'
 import { facts, page } from '../lib/seo.ts'
 import { between, cat, CHARCOAL, LEAP, SIT, STAND, walk, wear } from '../components/scene/cat.ts'
+import { shine } from '../scripts/bake.ts'
 import { baked } from '../scripts/cat.ts'
+import { mark } from '../scripts/pictures.ts'
 import { beside, type Box } from '../components/scene/beside.ts'
 import { burden, rhythm, sharpness } from '../components/scene/stage.ts'
 import { unpack } from '../components/scene/light.ts'
 import { lines } from '../components/street/lines.ts'
+import { LONG } from '../components/street/sound.ts'
 import { stops } from '../components/street/stops.ts'
 import * as street from '../components/street/plan.ts'
 import * as market from '../components/market/plan.ts'
 import * as ride from '../components/websites/plan.ts'
 import { spill } from '../components/websites/moods.ts'
-import { lightAt, sunHeight } from '../components/street/weather.ts'
+import { feast, lightAt, sunHeight } from '../components/street/weather.ts'
 import { shopName } from '../lib/shop.ts'
 import { outside } from '../lib/weather.ts'
-import streetSet from '../components/street/set.ts'
+import { between as gaps } from '../components/street/between.ts'
+import streetSet, { GAP, wide } from '../components/street/set.ts'
+import { shops } from '../components/street/shops.ts'
 import marketSet from '../components/market/set.ts'
 import websitesSet from '../components/websites/set.ts'
+import gamesSet, { loose } from '../components/games/set.ts'
+import { Kit } from '../components/scene/kit.ts'
+import { rickshaw } from '../components/scene/toys.ts'
 
 const code = globSync('{app,components,lib,scripts}/**/*.{ts,tsx,css}').map((file) => [file, readFileSync(file, 'utf8')] as const)
 
@@ -58,6 +67,7 @@ test('every file the code asks for exists', () => {
   for (const [file, text] of code) for (const [, path] of text.matchAll(/['"`(](\/[\w/-]+\.(?:webp|jpg|png|svg|pdf|gz))\b/g)) assert.ok(existsSync(`public${path}`), `${file} asks for ${path}`)
   for (const set of ['street', 'websites', 'market']) for (const shape of ['wide', 'tall']) assert.ok(existsSync(`public/flat/${set}-${shape}.webp`))
   for (const s of sites) for (const shape of ['wide', 'tall']) assert.ok(existsSync(`public/websites/${s.slug}-${shape}.webp`), `no ${shape} film of ${s.name}`)
+  assert.deepEqual(readdirSync('public/sound').sort(), Object.keys(LONG).map((name) => `${name}.mp3`).sort(), 'every sound has its recording, and none is left over')
 })
 
 test('what goes round on the screens at first is the whole first page of every website, on a phone too', async () => {
@@ -92,7 +102,86 @@ test('a website on the ride is read from its top to its end, and is back at its 
 })
 
 test('the light on every set belongs to that set', () => {
-  for (const [name, set] of Object.entries({ street: streetSet, market: marketSet, websites: websitesSet })) assert.ok(unpack(new Uint8Array(gunzipSync(readFileSync(`public/light/${name}.gz`))), set()), `${name} has changed since its light was worked out: npm run bake ${name}`)
+  for (const [name, set] of Object.entries({ street: streetSet, market: marketSet, websites: websitesSet, games: gamesSet })) assert.ok(unpack(new Uint8Array(gunzipSync(readFileSync(`public/light/${name}.gz`))), set()), `${name} has changed since its light was worked out: npm run bake ${name}`)
+})
+
+test('light that was worked out quickly, while building, is not published', () => {
+  for (const name of ['street', 'market', 'websites', 'games']) { const rays = readFileSync(`public/light/${name}.gz`).readUInt32LE(4); assert.ok(rays >= 1024, `${name} has ${rays} rays at each corner: npm run bake ${name}`) }
+})
+
+test('every still picture shows its set as it is now', async () => {
+  const files = globSync('public/{about,flat,how,share}/*').concat(globSync('public/plot-*'))
+  assert.ok(files.length > 15)
+  for (const file of files) {
+    const [, set, taken] = /(street|websites|market) ([0-9a-f]{12})/.exec((await sharp(file).metadata()).exif?.toString('latin1') ?? '') ?? []
+    assert.ok(set && taken === mark(set), `${file} is older than its set: npm run build, then npm run pictures`)
+  }
+})
+
+test('light keeps its colour however close the lamp is: orange cut off at the brightest red turns yellow, and black iron green', () => {
+  for (const [name, set] of Object.entries({ street: streetSet, market: marketSet, websites: websitesSet, games: gamesSet })) {
+    const light = Object.values(unpack(new Uint8Array(gunzipSync(readFileSync(`public/light/${name}.gz`))), set())!)
+    const cut = light.reduce((sum, part) => { for (let i = 0; i < part.length; i += 4) if (part[i] === 255 && part[i + 1] === 255) sum++; return sum }, 0)
+    assert.equal(cut, 0, `${name}: ${cut} corners`)
+  }
+})
+
+test('a post with both its ends in a rail is as bright as the lamp makes it, not black: no light falls on a corner that is buried', async () => {
+  const kit = new Kit()
+  Kit.stops = true
+  for (const y of [0, 1]) kit.box([0, y, 0], [1, 0.1, 0.2], '#ffffff')
+  const first = kit.count
+  kit.box([0, 0.5, 0], [0.05, 1, 0.05], '#ffffff', { cell: 9, faces: 'f' })
+  Kit.stops = false
+  kit.lamps.push({ at: [0, 0.5, 2], color: '#ffffff', power: 10 })
+  const { flat } = await shine({ kit }, 64)
+  const lit = Array.from({ length: kit.count - first }, (_, i) => flat[(first + i) * 4])
+  assert.ok(Math.min(...lit) > 60, `its corners have ${lit} of 255`)
+})
+
+test('the floor is not black where something stands on it, and darker there than out in the open', async () => {
+  const kit = new Kit()
+  Kit.stops = true
+  kit.box([0, -0.1, 0], [4, 0.2, 4], '#ffffff', { faces: 't', cell: 0.5 })
+  const floor = kit.count
+  kit.box([0, 0.5, 0], [1.2, 1, 1.2], '#ffffff', { cell: 0.4 })
+  Kit.stops = false
+  kit.lamps.push({ at: [0, 3, 0], color: '#ffffff', power: 20 })
+  const { flat } = await shine({ kit }, 64)
+  const [beside, open] = [[], []] as number[][]
+  for (let i = 0; i < floor; i++) {
+    const far = Math.max(Math.abs(kit.at[i * 3]), Math.abs(kit.at[i * 3 + 2]))
+    if (Math.abs(far - 0.5) < 0.01) beside.push(flat[i * 4])
+    if (Math.abs(far - 1) < 0.01) open.push(flat[i * 4])
+  }
+  assert.ok(beside.length && open.length)
+  assert.ok(Math.min(...beside) > 40, `under its edge the floor has ${Math.min(...beside)} of 255`)
+  assert.ok(Math.max(...beside) < Math.min(...open), `under its edge ${Math.max(...beside)}, in the open ${Math.min(...open)}`)
+})
+
+test('what stands between two houses does not grow through their walls into the rooms', () => {
+  const back = shops.map((build) => { const k = new Kit(); build(k); return Math.min(...k.at.filter((_, n) => n % 3 === 2)) })
+  gaps.forEach((stand, i) => {
+    const k = new Kit()
+    stand(k)
+    wide.forEach((half, house) => {
+      let inside = 0
+      for (let c = 0; c < k.at.length; c += 3) if (Math.abs(k.at[c] + (i - house) * GAP) < half - 0.24 && k.at[c + 1] > 0.2 && k.at[c + 1] < 3.2 && k.at[c + 2] < -0.24 && k.at[c + 2] > back[house]) inside++
+      assert.equal(inside, 0, `${stand.name} in house ${house}`)
+    })
+  })
+})
+
+test('every corner of what is drawn faces some way: the shader divides by how far, and what faces nowhere has no colour', () => {
+  const auto = new Kit()
+  rickshaw(auto)
+  for (const [name, pieces] of Object.entries({ street: streetSet(), market: marketSet(), websites: websitesSet(), games: gamesSet(), 'in the games': loose(), moving: { auto } })) for (const [piece, kit] of Object.entries(pieces)) {
+    const { attributes: { position, normal }, index } = kit.geometry()
+    const [at, way] = [position, normal].map((all) => (i: number) => new Vector3().fromBufferAttribute(all, index!.getX(i)))
+    let lost = 0
+    for (let t = 0; t < index!.count; t += 3) if ([0, 1, 2].some((n) => way(t + n).length() < 0.8) && at(t + 1).sub(at(t)).cross(at(t + 2).sub(at(t))).length() > 1e-9) lost++
+    assert.equal(lost, 0, `${name}, ${piece}`)
+  }
 })
 
 test('the cat stays in one piece, whatever it does', () => {
@@ -116,6 +205,10 @@ test('the sun over Mumbai rises, stands high and sets when it really does', () =
   // sunrise and sunset from the almanac for 27 December 2026, and noon in midsummer, when it stands almost straight above
   for (const [at, height] of [['2026-12-27T01:41Z', -0.8], ['2026-12-27T12:38Z', -0.8], ['2026-06-21T07:11Z', 85.6]] as const) assert.ok(Math.abs(sunHeight(new Date(at)) - height) < 0.7, `${at}: ${sunHeight(new Date(at))}`)
   assert.deepEqual([lightAt(60), lightAt(-30)], [{ day: 1, night: 0 }, { day: 0, night: 1 }])
+})
+
+test('the fireworks begin when Mumbai celebrates, wherever the visitor is', () => {
+  for (const [at, on] of [['2026-12-31T12:29Z', false], ['2026-12-31T12:30Z', true], ['2027-01-01T18:29Z', true], ['2027-01-01T18:30Z', false], ['2027-10-28T18:29Z', false], ['2027-10-28T18:30Z', true], ['2027-10-29T18:30Z', false], ['2027-06-01T12:00Z', false]] as const) assert.equal(feast(new Date(at)), on, at)
 })
 
 test('the report of the airport becomes rain, haze and clouds, and a broken or old one becomes nothing', () => {
@@ -150,6 +243,14 @@ test('the first words and the opening shutter wait for no new kind of paint', ()
   for (const [file, text] of code) for (const [call] of text.matchAll(/getContext\('2d'.*?\)/g)) assert.match(call, /willReadFrequently: true/, file)
 })
 
+test('no shader raises something below zero to a power: that is no number, and the mirror in the road smears one such dot into a black block', () => {
+  // face to face with a surface, 1 - dot(n, v) is a hair below zero. What stands first in a power says itself that it cannot be
+  const sure = /^(1\. - )?(max|abs|clamp|fract)\(|^v?[tT]int\.rgb,|^(hit|far \* near),/
+  const powers = code.flatMap(([file, text]) => [...text.matchAll(/(?<!Math\.)\bpow\((.*)/g)].map(([, of]) => [file, of]))
+  assert.ok(powers.length > 10)
+  for (const [file, of] of powers) assert.match(of, sure, file)
+})
+
 test('what a press opens is there by itself, not only once an animation has run', () => {
   for (const [file, text] of code) assert.doesNotMatch(text, /@starting-style/, file)
 })
@@ -167,7 +268,7 @@ test('a bubble covers neither what was clicked nor the words, and stays on the s
 })
 
 test('short bubbles, plain dashes, no emoji', () => {
-  for (const line of Object.values(lines).flat()) assert.ok(line.length <= 40, `too long for a bubble: ${line}`)
+  for (const line of Object.values(lines).flat()) assert.ok(line.length <= 34, `too long for one line on a phone: ${line}`)
   for (const [file, text] of code) assert.doesNotMatch(text, /[\u2013\u2014]|\p{Extended_Pictographic}/u, file)
 })
 

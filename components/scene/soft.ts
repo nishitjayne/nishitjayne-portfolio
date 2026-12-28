@@ -3,9 +3,12 @@
  * prepare: surfaces show light that was worked out beforehand (scripts/bake.ts), and moving things get a simple
  * version of the same light. The far end of the street fades into exactly the sky behind it.
  */
-import { Color, DataTexture, DoubleSide, FrontSide, GLSL3, LinearFilter, LinearMipmapLinearFilter, RawShaderMaterial, RepeatWrapping, Vector3, type Texture } from 'three'
+import { Color, DataTexture, DoubleSide, FrontSide, GLSL3, LinearFilter, LinearMipmapLinearFilter, Matrix4, RawShaderMaterial, RepeatWrapping, Vector3, type Texture } from 'three'
 import { random, type Point } from './kit.ts'
 import { LAMP_MAX, SKY_MAX } from './light.ts'
+
+/** Where the sun stands over the street: up on the left, in front of the shops. Of length 1. */
+export const SUNNY = [-0.4508, 0.6211, 0.6411]
 
 /** Soft noise that repeats without a seam: fine grain in red, broad patches in green, long streaks in blue. */
 function grain() {
@@ -55,18 +58,27 @@ export const air = {
   late: { value: 0 }, // 0 just after sunset, 1 at night
   indoors: { value: 0 }, // 1 in the halls, where there is no sky to fade into
   sky: { value: new Color() }, // the light the open sky gives
+  sun: { value: new Color(0, 0, 0) }, // the light the sun gives, and only the street has one
+  shade: { value: null as Texture | null }, // what stands in its way (outside.ts)
+  sunward: { value: new Matrix4() }, // and where a spot of the street is in there
   hall: { value: new Color('#0c1424') }, // what the halls fade into
   who: { value: 0 }, // where the visitor stands: the lamps there burn brightest
   dim: { value: 1 }, // how much of their light the lamps further off keep
   lift: { value: new Vector3(0, 0, 0) }, // the building the mouse is on, from x to x, and how much brighter it is
   near: { value: 0.0075 }, // how quickly things fade with distance
+  posts: { value: Array(7).fill(-999) as number[] }, // where along the street its lamps stand, for all that is polished
   film: { value: 1 }, // 1 for the screen, 0 while the reflection is taken
 }
 export const wake = () => { air.grain.value ??= grain() }
 
 /** The sky in any direction, in light rather than paint. Used by the sky itself, the haze and the wet road. */
-export const SKY = /* glsl */ `
+const SKY = /* glsl */ `
   uniform float late;
+  /** A cloud: lit from below by the last light, white by day, grey before the rain. */
+  vec3 puff(float h) {
+    vec3 c = mix(vec3(.42, .17, .13), vec3(.04, .042, .08), late) * (.35 + .65 * exp(-h * 5.)) + vec3(.03, .05, .11) * (1. - late * .7);
+    return mix(c, mix(vec3(1.05, 1.02, .98), vec3(.34, .38, .44), max(rain, cloud * .5)), day);
+  }
   vec3 skyAt(vec3 d) {
     float h = max(d.y, 0.);
     vec2 way = normalize(d.xz + 1e-5);
@@ -78,7 +90,8 @@ export const SKY = /* glsl */ `
     c = mix(c, top, smoothstep(.14, .72, h));
     vec3 glow = mix(vec3(1.25, .46, .17), vec3(.13, .075, .07), late) * (1. - .8 * day);
     c = mix(c, mix(mix(vec3(.50, .70, .92), vec3(.20, .46, .92), smoothstep(0., .3, h)), vec3(.075, .21, .56), smoothstep(.18, .8, h)), day);
-    return c + glow * (exp(-h * 15.) * (.10 + .9 * west) + .12 * exp(-h * 4.5) * west);
+    c += glow * (exp(-h * 15.) * (.10 + .9 * west) + .12 * exp(-h * 4.5) * west);
+    return mix(c, puff(h), .62 * max(rain * .75, cloud * .7) * smoothstep(-.05, .2, d.y)); // a covered sky, and whatever is far away fades into that too
   }
 `
 
@@ -105,6 +118,7 @@ const HEAD = /* glsl */ `
   uniform float who;
   uniform float dim;
   uniform vec3 lift;
+  uniform float posts[7];
   float spot(float x) {
     float d = (x - who) / 8.;
     return (1. - .72 * day) * mix(dim, 1., exp(-d * d)) * (1. + lift.z * step(lift.x, x) * step(x, lift.y));
@@ -181,7 +195,7 @@ const VERTEX = /* glsl */ `
         if (vKind > 9.5) vTint = tint.rgb;
       #endif
       // leaves stir, the higher the more
-      if (vKind > 6.5 && vKind < 9.5) at.xyz += vec3(sin(time * 1.3 + at.x * 1.1 + at.y * 2.), sin(time * 1.7 + at.x * 2.3) * .6, sin(time * 1.1 + at.z * 1.7)) * .022 * smoothstep(1., 4., at.y);
+      if (vKind > 6.5 && vKind < 9.5) at.xyz += vec3(sin(time * 1.3 + at.x * 1.1 + at.y * 2.), sin(time * 1.7 + at.x * 2.3) * .6, sin(time * 1.1 + at.z * 1.7)) * (.022 * smoothstep(1., 4., at.y) + .035 * smoothstep(4., 8., at.y));
     #endif
     #ifdef BAKED
       vLamp = light.rgb * light.rgb * ${LAMP_MAX.toFixed(1)};
@@ -208,6 +222,9 @@ const FRAGMENT = /* glsl */ `
   uniform float own;
   uniform vec3 keyAt[2];
   uniform vec3 keyInk[2];
+  uniform vec3 sun;
+  uniform highp sampler2DShadow shade;
+  uniform mat4 sunward;
   #ifdef PICTURE
     uniform sampler2D picture;
     uniform vec4 crop;
@@ -227,6 +244,17 @@ const FRAGMENT = /* glsl */ `
     #define FUR_WET 0.
   #endif
   ${HEAD}
+
+  const vec3 SUN = vec3(${SUNNY.join()});
+  /** How much of the sun reaches this spot: 1 in the open, 0 behind something, and soft at the edge of a shadow. */
+  float sunny(vec3 n) {
+    if (sun.r < .01) return 0.;
+    vec3 p = (sunward * vec4(vAt + n * .04, 1.)).xyz;
+    vec2 dot_ = .8 / vec2(textureSize(shade, 0));
+    float lit = 0.;
+    for (int i = 0; i < 4; i++) lit += textureLod(shade, vec3(p.xy + dot_ * (vec2(i & 1, i >> 1) * 2. - 1.), p.z), 0.);
+    return lit * .25;
+  }
 
   /** The grain of each material, drawn from where the surface is, so no pictures are needed. */
   vec3 made(vec3 c, vec3 n) {
@@ -257,6 +285,39 @@ const FRAGMENT = /* glsl */ `
     return c * (.95 + .1 * fine.r);
   }
 
+  /** Paint, glass and chrome (which = 0, 1, 2): what they show of the evening round them, and a spark for every lamp. */
+  vec3 polished(vec3 c, vec3 lit, vec3 n, vec3 v, float which, float open, float bare) {
+    vec3 r = reflect(-v, n);
+    float flat_ = clamp(dot(n, v), 0., 1.);
+    // the sky, a dark line of roofs with warm lights along its foot, and the wet road
+    float roofs = .075 + .03 * sin(r.x * 5.3 + 1.) + .018 * sin(r.x * 12.7);
+    float foot = (r.y - .02) / .022;
+    float lights = exp(-foot * foot) * (.55 + .45 * sin(r.x * 9. + .6) * sin(r.x * 4.1));
+    vec3 ground = mix(mix(vec3(.045, .030, .024), vec3(.012, .011, .014), smoothstep(0., .5, -r.y)), vec3(.30, .28, .26), day) + .10 * lit;
+    vec3 town = mix(vec3(.014, .013, .024) + vec3(1.1, .54, .20) * lights * .7, vec3(.30, .32, .35), day);
+    vec3 seen = indoors < .5 ? mix(mix(ground, town, smoothstep(-.035, .0, r.y)), skyAt(r) * 1.7, smoothstep(roofs - .015, roofs + .02, r.y)) : hall + .25 * lit * (.6 + .4 * r.y);
+    vec3 spark = sun * bare * 4.3 * pow(max(dot(r, SUN), 0.), 420.);
+    #ifdef BAKED
+      for (int i = 0; i < 7; i++) {
+        vec3 d = vec3(posts[i], 3.88, 1.95) - vAt;
+        float far = length(d);
+        float hit = pow(max(dot(r, d / far), 0.), 46.);
+        spark += vec3(1., .66, .36) * (1. - .8 * day) * (hit * .34 + pow(hit, 22.) * 7.) / (1. + far * far * .045);
+      }
+    #else
+      for (int i = 0; i < 2; i++) {
+        vec3 d = keyAt[i] - vAt;
+        float hit = pow(max(dot(r, normalize(d)), 0.), 46.);
+        spark += keyInk[i] * power * (1. - .8 * day) * (hit * .06 + pow(hit, 22.) * 1.1);
+      }
+    #endif
+    float skin = pow(1. - clamp(dot(n, v), 0., 1.), 5.);
+    if (which > 1.5) return (seen * 1.15 + .12 * lit) * c * open + spark * open;
+    if (which > .5) return c * lit * .5 + (seen * (.20 + .8 * skin) + spark * .8) * open;
+    // in full sun a bright colour would burn out to a pale one, on film as well: the paint keeps its own
+    return c * lit * (.7 + .5 * flat_ * flat_) * (1. - .56 * day) + (seen * (.17 * (1. - .75 * day) + .8 * skin) + spark * .75) * open;
+  }
+
   void main() {
     vec3 n = normalize(vFace);
     vec3 v = normalize(cameraPosition - vAt);
@@ -283,26 +344,38 @@ const FRAGMENT = /* glsl */ `
     if (vKind > 5.5 && vKind < 6.5) { // things that shine by themselves
       gl_FragColor = vec4(air(c * 1.7 * power * mix(1., spot(vAt.x), .5), vAt), a);
     } else {
+      float towards = dot(n, SUN);
+      if (vKind > 6.5 && vKind < 7.5) towards = max(towards, -.6 * towards); // the sun shines through a leaf
+      float bare = towards > 0. ? sunny(n) : 0.;
+      vec3 bright = sun * max(0., towards) * bare;
       #ifdef BAKED
-        vec3 lit = vLamp * power * spot(vAt.x) + vSky * sky;
-        lit += day * vec3(2.1, 1.74, 1.2) * max(0., dot(n, vec3(-.45, .62, .64))) * smoothstep(.25, .95, vSky) * (1. - .8 * rain);
+        vec3 lit = vLamp * power * spot(vAt.x) + vSky * sky + bright;
       #else
         float open = .30 + .42 * (.5 + .5 * n.y) + .42 * max(0., dot(n, vec3(-.42, .55, .72)));
-        vec3 lit = open * sky + day * vec3(2.1, 1.74, 1.2) * max(0., dot(n, vec3(-.45, .62, .64))) * (1. - .8 * rain);
+        vec3 lit = open * sky + bright;
         for (int i = 0; i < 2; i++) {
           vec3 d = keyAt[i] - vAt;
           float r2 = dot(d, d);
           lit += keyInk[i] * (1. - .72 * day) * power * (max(0., dot(n, d) / sqrt(r2)) + .16) / (.12 + r2);
         }
       #endif
+      if (vKind > 10.5) {
+        #ifdef BAKED
+          float open = smoothstep(.02, .5, vSky);
+        #else
+          float open = 1.;
+        #endif
+        gl_FragColor = vec4(air(polished(c, lit, n, v, vKind - 11., open, bare), vAt), a);
+      } else {
       vec3 shown = made(c, n) * lit + c * glow;
       // a sheen along the edges: wet stone, varnish and steel all catch the sky at a glancing angle
-      float rim = pow(1. - max(dot(n, v), 0.), 5.);
+      float rim = pow(1. - clamp(dot(n, v), 0., 1.), 5.);
       // hairs that stand off the edge of a cat catch every lamp round it
-      if (vKind > 9.5 && FUR_WET < .1) shown += pow(1. - max(dot(n, v), 0.), 2.4) * lit * (c * .8 + .035);
-      float wet = vKind > 9.5 ? FUR_WET : vKind > 4.5 ? .55 : vKind > 1.5 && vKind < 2.5 && n.y > .6 ? .5 : .10;
+      if (vKind > 9.5 && FUR_WET < .1) shown += pow(1. - clamp(dot(n, v), 0., 1.), 2.4) * lit * (c * .8 + .035);
+      float wet = vKind > 9.5 ? FUR_WET : vKind > 6.5 && vKind < 7.5 ? .12 : vKind > 4.5 ? .55 : vKind > 1.5 && vKind < 2.5 && n.y > .6 ? .5 : .10;
       if (rim > .002) shown += rim * wet * (indoors < .5 ? skyAt(reflect(-v, n)) : hall + .4 * lit * c) * (.35 + .65 * min(1., vSky));
       gl_FragColor = vec4(air(shown, vAt), a);
+      }
     }
     if (own * film > .5) gl_FragColor = sRGBTransferOETF(gl_FragColor);
     else { ${FINISH} }

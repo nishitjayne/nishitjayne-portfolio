@@ -15,11 +15,11 @@ async function order(name: SetName) {
     })
     helper.terminate()
   } catch { parts = await (await import('./assemble.ts')).assemble(name, light) }
-  return Object.fromEntries(Object.entries(parts).map(([key, { lamps, index, columns, ball: [x, y, z, r] }]) => {
+  return Object.fromEntries(Object.entries(parts).map(([key, { lamps, marks, index, columns, ball: [x, y, z, r] }]) => {
     const geometry = new BufferGeometry().setIndex(new BufferAttribute(index, 1))
     for (const [n, array, wide] of columns) geometry.setAttribute(n, new BufferAttribute(array, wide, n !== 'position'))
     geometry.boundingSphere = new Sphere(new Vector3(x, y, z), r)
-    return [key, { geometry, lamps }]
+    return [key, { geometry, lamps, marks }]
   }))
 }
 const ordered: Partial<Record<SetName, ReturnType<typeof order>>> = {}

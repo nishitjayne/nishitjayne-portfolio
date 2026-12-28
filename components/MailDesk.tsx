@@ -13,6 +13,7 @@ export function MailDesk() {
   const box = useRef<HTMLDialogElement>(null)
   const [subject, setSubject] = useState('')
   const [copied, setCopied] = useState(false)
+  const address = useRef<HTMLOutputElement>(null)
   useEffect(() => {
     const open = (s: string) => {
       setSubject(s)
@@ -33,14 +34,18 @@ export function MailDesk() {
   const plot = /plot/i.test(subject)
   const q = subject ? `&su=${encodeURIComponent(subject)}` : ''
   const copy = async () => {
-    try { await navigator.clipboard.writeText(EMAIL); setCopied(true) } catch { /* the address is on screen to select by hand */ }
+    try {
+      await navigator.clipboard.writeText(EMAIL)
+      setCopied(true)
+      setTimeout(setCopied, 2000, false) // a second press shows that it worked, too
+    } catch { getSelection()?.selectAllChildren(address.current!) } // the browser does not let us: marked, it takes one more key
   }
   return (
     <dialog ref={box} className="desk" aria-labelledby="desk-title" onClick={(e) => { if (e.target === box.current) box.current?.close() }}>
       <div className="desk-body">
         <h2 id="desk-title">{plot ? 'The plot is yours.' : 'Let’s talk.'}</h2>
-        <p>{plot ? 'Tell me what eats your time every week, and I will tell you what I would build.' : 'Pick whichever way is easiest for you.'}</p>
-        <output className="address">{EMAIL}</output>
+        <p>{plot ? 'Tell me what eats your time every week, and I will tell you what I would build.' : 'Open to full-time roles and freelance projects.'}</p>
+        <output ref={address} className="address">{EMAIL}</output>
         <div className="desk-ways">
           <a className="btn" href={`https://mail.google.com/mail/?view=cm&fs=1&to=${EMAIL}${q}`} target="_blank" rel="noreferrer" autoFocus>Write in Gmail</a>
           <button type="button" className="btn quiet" onClick={copy} aria-live="polite">{copied ? 'Copied' : 'Copy address'}</button>

@@ -227,6 +227,14 @@
       if (opened) scrollTo({ top: Math.max(0, e.data.ride - 0.3) / 0.7 * (document.documentElement.scrollHeight - innerHeight), behavior: 'instant' });
     });
     addEventListener('load', function () { parent.postMessage('ride', '*'); });
+    // whoever stepped inside opens them that way too, and scrolls on once they are open. A shut page has nothing to scroll, and to the ride that looks like its end, which leads outside again
+    ['wheel', 'touchmove', 'keydown'].forEach(function (kind) {
+      addEventListener(kind, function (e) {
+        if (curtain.classList.contains('is-gone') || e.deltaY < 0 || (e.key && !/^( |End|PageDown|ArrowDown)$/.test(e.key))) return;
+        e.preventDefault();
+        openCurtain();
+      }, { passive: false });
+    });
   }
 
   /* ─────────────────────────────────────────────

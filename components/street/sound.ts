@@ -1,21 +1,21 @@
 /**
  * What the street sounds like: short recordings of real things (the README says whose), heard as near or far as they
- * are, in the same rain and sun as the picture. It starts only when a visitor asks for it, presses the kettle or pets the cat.
+ * are, in the same rain and sun as the picture. Nothing starts by itself: a visitor turns it on, or presses the thing that makes it.
  */
 import { air } from '../scene/soft.ts'
 
 /** The street keeps this up to date: where the visitor stands, how high above the road, and how far away the train is. */
 export const ears = { at: 0, up: 0, train: 99 }
-/** Set once somebody listens, so a tap on the bell can ring. */
-export let ring = () => {}
 
 const CHAI = -5.44
 /** Each recording and its length in seconds. The file goes on for 0.2 more, so it can go round without a gap. */
-const LONG = { birds: 24, night: 2.6, rain: 14, train: 4.6, steam: 8, purr: 4, meow: 1.3, mew: 0.6 }
+export const LONG = { birds: 24, night: 2.6, rain: 14, train: 4.6, steam: 8, purr: 4, meow: 1.3, mew: 0.6, engine: 4.6, supra: 3.6, gtr: 4, horn: 0.8, bell: 2.8, cycle: 1.3, shot: 0.6, kick: 0.3, cheer: 4 }
 type Name = keyof typeof LONG
 const got: Partial<Record<Name, Promise<AudioBuffer>>> = {}
+/** Fetches one ahead of time, for what has to be heard at once. */
+export const fetched = (name: Name) => (got[name] ??= fetch(`/sound/${name}.mp3`).then((r) => r.arrayBuffer()).then((b) => new OfflineAudioContext(1, 1, 32000).decodeAudioData(b)))
 async function play(ctx: AudioContext, name: Name, to: AudioNode) {
-  const buffer = await (got[name] ??= fetch(`/sound/${name}.mp3`).then((r) => r.arrayBuffer()).then((b) => ctx.decodeAudioData(b)))
+  const buffer = await fetched(name)
   const source = new AudioBufferSourceNode(ctx, { buffer, loop: true, loopStart: 0.1, loopEnd: 0.1 + LONG[name] })
   source.connect(to)
   source.start(0, 0.1)
@@ -47,6 +47,17 @@ export const purr = (said: string) => {
   if (said === 'Meow.') once('meow', 0.5, 1.3, 0.01)
   if (said === 'Excuse me?') once('mew', 0.5, 0.6, 0.01)
 }
+/** The starter turns, three cylinders catch, and somebody opens the throttle once. */
+export const start = () => once('engine', 0.9, 4.5, 0.02)
+/** A Supra against its rev limiter, and a GT-R pulled through a gear. */
+export const rev = (car: 'supra' | 'gtr') => once(car, 0.8, LONG[car] - 0.05, 0.02)
+export const honk = () => once('horn', 0.35, 0.8, 0.01)
+export const ring = () => once('bell', 0.5, 2.6, 0.1)
+export const tring = () => once('cycle', 0.4, 1.2, 0.05)
+/** In the games upstairs: quietly, they come out of a headset. */
+export const shot = () => once('shot', 0.22, 0.4, 0.05)
+export const kick = () => once('kick', 0.6, 0.25, 0.01)
+export const cheer = () => once('cheer', 0.4, 2, 0.5)
 
 export function listen(ctx: AudioContext) {
   ear = ctx
@@ -59,18 +70,6 @@ export function listen(ctx: AudioContext) {
     return { gain: gain.gain, pan: side.pan }
   }
   const [birds, night, rain, train, kettle] = [bed('birds'), bed('night'), bed('rain'), bed('train'), bed('steam')]
-
-  // the shrine bell: a few tones that do not quite fit together, as in brass
-  ring = () => {
-    for (const [part, loud] of [[1, 0.09], [2.01, 0.05], [2.78, 0.04], [5.3, 0.02]]) {
-      const [o, gain, at] = [new OscillatorNode(ctx, { frequency: 930 * part }), new GainNode(ctx, { gain: 0 }), ctx.currentTime]
-      gain.gain.linearRampToValueAtTime(loud, at + 0.02)
-      gain.gain.exponentialRampToValueAtTime(1e-4, at + 2.6 / part ** 0.5)
-      o.connect(gain).connect(out)
-      o.start()
-      o.stop(at + 2.6 / part ** 0.5)
-    }
-  }
 
   setInterval(() => {
     if (ctx.state !== 'running') return

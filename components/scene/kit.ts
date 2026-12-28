@@ -7,7 +7,7 @@ import { BufferAttribute, BufferGeometry, Color, Euler, Matrix3, Matrix4, Quater
 export type Point = [number, number, number]
 
 /** What something is made of. The shader draws the grain of each. */
-export const MADE_OF = ['plain', 'plaster', 'paving', 'wood', 'tiles', 'metal', 'glow', 'leaf', 'city', 'cloth', 'fur'] as const
+export const MADE_OF = ['plain', 'plaster', 'paving', 'wood', 'tiles', 'metal', 'glow', 'leaf', 'city', 'cloth', 'fur', 'lacquer', 'glass', 'chrome'] as const
 export type Material = (typeof MADE_OF)[number]
 
 /** A lamp for the light calculation: a ball of light, or a flat panel shining towards `across` x `up`. */
@@ -43,6 +43,8 @@ export class Kit {
   solid: number[] = []
   shade: number[] = []
   lamps: Lamp[] = []
+  /** where in the list of corners the parts of something that moves begin */
+  marks: number[] = []
   readonly placed: Placed
   readonly where: Matrix4
   private here = new Matrix4()
@@ -55,9 +57,11 @@ export class Kit {
 
   /** Everything added inside `build` is placed relative to this spot. */
   inside(placed: Placed, build: () => void) {
-    const before = this.here
+    const [before, first] = [this.here, this.index.length]
     this.here = before.clone().multiply(place(placed))
     build()
+    // a mirror turns every triangle inside out
+    if (Array.isArray(placed.scale) && placed.scale.reduce((a, b) => a * b) < 0) for (let i = first; i < this.index.length; i += 3) [this.index[i], this.index[i + 1]] = [this.index[i + 1], this.index[i]]
     this.here = before
     return this
   }
@@ -66,7 +70,7 @@ export class Kit {
     const c = new Color(color)
     // stored the way screens store colour, so the darks keep their steps; no two pieces are painted quite alike
     const out = c.clone().convertLinearToSRGB()
-    const v = of === 'glow' ? 1 : 0.975 + this.rnd() * 0.05
+    const v = of === 'glow' || of === 'lacquer' ? 1 : 0.975 + this.rnd() * 0.05
     return { rgb: [out.r * v, out.g * v, out.b * v, MADE_OF.indexOf(of) / 255], shade: of === 'glow' ? [0, 0, 0] : [c.r, c.g, c.b] }
   }
 
@@ -122,14 +126,21 @@ export class Kit {
     const m = this.here.clone().multiply(place(placed))
     const n = new Matrix3().getNormalMatrix(m)
     const { rgb, shade } = this.ink(color, of)
-    const { position, normal } = shape.attributes
+    const { position, normal, shade: dim } = shape.attributes // a shape made of leaves says how bright each corner is
     const start = this.at.length / 3
     const [p, f] = [position.array, normal.array]
+    const order = shape.index?.array ?? Array.from({ length: position.count }, (_, i) => i)
+    // where a skin folds to a point it faces nowhere, and nothing there would have a colour: such a corner looks the way of its triangle
+    for (let t = 0; t < order.length; t++) {
+      const i = order[t] * 3
+      if (f[i] || f[i + 1] || f[i + 2]) continue
+      const [a, b, c] = [0, 1, 2].map((n) => new Vector3().fromArray(p, order[t - (t % 3) + n] * 3))
+      ;[f[i], f[i + 1], f[i + 2]] = b.sub(a).cross(c.sub(a)).normalize().toArray()
+    }
     for (let i = 0; i < position.count * 3; i += 3) {
-      this.corner(m.elements, p[i], p[i + 1], p[i + 2], rgb)
+      this.corner(m.elements, p[i], p[i + 1], p[i + 2], rgb, dim?.array[i / 3])
       this.looks(n.elements, f[i], f[i + 1], f[i + 2])
     }
-    const order = shape.index?.array ?? Array.from({ length: position.count }, (_, i) => i)
     for (let i = 0; i < order.length; i++) this.index.push(start + order[i])
     if (Kit.stops && !ghost) for (let i = 0; i < order.length; i += 3) {
       for (let k = 0; k < 3; k++) this.solid.push(...this.at.slice((start + order[i + k]) * 3, (start + order[i + k]) * 3 + 3))

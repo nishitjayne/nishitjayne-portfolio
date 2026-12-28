@@ -8,6 +8,7 @@
     "build": "next build",
     "start": "next start",
     "bake": "node scripts/bake.ts",
+    "pictures": "node scripts/pictures.ts",
     "stalls": "node scripts/stalls.ts",
     "test": "node --test test/site.test.ts",
     "check": "npm test && node --test --test-concurrency=1 test/browser.ts",

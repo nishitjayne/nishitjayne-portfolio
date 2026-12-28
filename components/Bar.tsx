@@ -5,15 +5,15 @@ import { usePathname } from 'next/navigation'
 import { EMAIL } from '@/lib/me'
 
 const places = [
-  ['/', 'The street', 'Start of the walk'],
+  ['/', 'The street', ''],
   ['/work/mezvo', 'Mezvo Scan', 'Client app'],
   ['/work/spacegrow', 'SpaceGrow Media', 'Client website'],
   ['/work/dispatch-desk', 'Dispatch Desk', 'Client portal'],
   ['/websites', 'Website Mall', 'Six websites'],
   ['/mall', 'Stall Market', 'Six smaller projects'],
-  ['/projects', 'All projects', 'The quick list'],
+  ['/projects', 'All projects', ''],
   ['/about', 'About me', ''],
-  ['/how', 'How I drew this', 'Lines, paint, light'],
+  ['/how', 'How I drew this', ''],
 ] as const
 
 /** The street can be heard. The browser allows sound only after a press, so it starts silent every time. */

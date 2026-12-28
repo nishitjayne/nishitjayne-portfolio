@@ -13,7 +13,7 @@ export function Foot() {
         <p>Three lines are enough to start: what eats your time, who does it today, and when it has to stop.</p>
         <div className="ways">
           <a className="btn" href={`mailto:${EMAIL}?subject=${encodeURIComponent('Claiming the plot')}`}>Email me</a>
-          <Link className="btn quiet" href="/#start">Stand on the plot</Link>
+          <Link className="btn quiet" href="/#start">Put your name on it</Link>
         </div>
       </div>
       <address>

@@ -11,8 +11,12 @@ import { shops } from './shops.ts'
 /** How far one shop is from the next, in metres. */
 export const GAP = 13
 export const STOPS = 7
+/** Which of them is the house. */
+export const HOME = 5
 /** Half the width of each building. */
 export const wide = [2.45, 2.45, 2.45, 3.1, 3.1, 2.6, 3.1]
+/** Where the street lamps stand. The one at the house makes room for the bicycle. */
+export const posts = wide.map((w, i) => i * GAP + w + (i === HOME ? 0.42 : 0.72))
 const FLOOR = 0.2 // the pavement
 const EDGE = 2.7 // where the pavement ends and the road begins
 
@@ -26,17 +30,17 @@ function pavement(k: Kit, from: number, to: number) {
 }
 
 /** The wall along a gap, with a rounded top and posts. */
-function fence(k: Kit, x: Span, color = '#a9927c') {
-  const [m, w] = [(x[0] + x[1]) / 2, x[1] - x[0]]
-  k.box([m, FLOOR + 0.55, -1.35], [w, 1.1, 0.22], color, { of: 'plaster', faces: 'ft', cell: 0.3 })
-  k.box([m, FLOOR + 1.14, -1.35], [w, 0.09, 0.34], '#8b7a6a', { of: 'plaster', faces: 'ftb', cell: 0.4 })
-  k.box([m, FLOOR + 0.1, -1.22], [w, 0.2, 0.08], '#6f655c', { of: 'plaster', faces: 'ft', cell: 0.4 })
+function fence(k: Kit, x: Span, z = -1.35) {
+  const [m, w, color] = [(x[0] + x[1]) / 2, x[1] - x[0], '#a9927c']
+  k.box([m, FLOOR + 0.55, z], [w, 1.1, 0.22], color, { of: 'plaster', faces: 'ft', cell: 0.3 })
+  k.box([m, FLOOR + 1.14, z], [w, 0.09, 0.34], '#8b7a6a', { of: 'plaster', faces: 'ftb', cell: 0.4 })
+  k.box([m, FLOOR + 0.1, z + 0.13], [w, 0.2, 0.08], '#6f655c', { of: 'plaster', faces: 'ft', cell: 0.4 })
   const n = Math.max(1, Math.round(w / 2.6))
   for (let i = 0; i <= n; i++) {
     const at = x[0] + (w * i) / n
-    k.box([at, FLOOR + 0.66, -1.33], [0.34, 1.32, 0.34], color, { of: 'plaster', cell: 0.3 })
-    k.box([at, FLOOR + 1.36, -1.33], [0.44, 0.08, 0.44], '#8b7a6a', { of: 'plaster', cell: 0.5 })
-    k.put(new ConeGeometry(0.27, 0.16, 4), '#8b7a6a', { at: [at, FLOOR + 1.48, -1.33], turn: [0, Math.PI / 4, 0], of: 'plaster' })
+    k.box([at, FLOOR + 0.66, z + 0.02], [0.34, 1.32, 0.34], color, { of: 'plaster', cell: 0.3 })
+    k.box([at, FLOOR + 1.36, z + 0.02], [0.44, 0.08, 0.44], '#8b7a6a', { of: 'plaster', cell: 0.5 })
+    k.put(new ConeGeometry(0.27, 0.16, 4), '#8b7a6a', { at: [at, FLOOR + 1.48, z + 0.02], turn: [0, Math.PI / 4, 0], of: 'plaster' })
   }
 }
 
@@ -54,9 +58,10 @@ export default function street(): Pieces {
       build(k)
       between[i](k)
       const edge = wide[i] + 0.25
-      fence(k, [i ? wide[i - 1] + 0.25 - GAP : -20, -edge])
+      if (i === HOME) fence(k, [-11.4, -1.6], -4.6) // further back: two cars stand in front of it
+      else fence(k, [i ? wide[i - 1] + 0.25 - GAP : -20, -edge])
       if (last) fence(k, [edge + 0.8, 22])
-      lampPost(k, wide[i] + 0.72, 1.95)
+      lampPost(k, posts[i] - x, 1.95)
     })
     pieces['shop' + i] = k
   })

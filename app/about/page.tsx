@@ -4,9 +4,9 @@ import Link from 'next/link'
 import { Facts } from '@/components/Facts'
 import { Foot } from '@/components/Foot'
 import { EMAIL } from '@/lib/me'
-import { facts, page } from '@/lib/seo'
+import { facts, page, share } from '@/lib/seo'
 
-export const metadata: Metadata = page('/about', 'About me and resume', 'Nishit Jain, full stack developer in Mumbai: who I am, how I work, what I have built for clients, and my resume.')
+export const metadata: Metadata = page('/about', 'About me and resume', 'Nishit Jain, full stack developer in Mumbai: who I am, how I work, what I have built for clients, and my resume.', share.house)
 
 const jobs = [
   {
@@ -34,17 +34,19 @@ export default function About() {
     <>
       <div className="about">
         <Facts of={facts.about} />
-        <h1>Hello, I&rsquo;m Nishit.</h1>
-        <Image src="/study.webp" alt="My study in the house on the street: two screens full of code, a guitar, a Barcelona jersey with Messi and 10 on it and an India cricket jersey with Dhoni and 7" width={1920} height={1440} sizes="100vw" loading="eager" fetchPriority="high" />
-        <section className="intro">
+        <h1>Hello, I&rsquo;m&nbsp;Nishit.</h1>
+        <Image src="/about/study.webp" alt="My study in the house on the street: two screens full of code, a guitar, a Barcelona jersey with Messi and 10 on it and an India cricket jersey with Dhoni and 7" width={1920} height={1440} sizes="(max-width: 56.25em) 100vw, 56vw" loading="eager" fetchPriority="high" />
+        <div className="hello">
           <p className="lead">I build software for places where the spreadsheet has stopped coping.</p>
-          <p>One example: Mezvo sells bags at stalls where the internet drops in the middle of a sale. Their app had to work without it, so it does.</p>
-          <p>I like the whole job, from the first conversation about what is going wrong to the day people start using the thing.</p>
-          <p>I live in Mumbai and I am finishing a computer science degree. Away from the desk it is Barcelona on match nights, India whenever there is cricket, music, gaming, a good puzzle, and reading too much about space.</p>
           <div className="ways">
             <a className="btn" href={`mailto:${EMAIL}`}>Email me</a>
-            <a className="btn quiet" href="/Nishit-Jain-Resume.pdf" download>Download resume</a>
+            <a className="btn quiet" href="#resume">Resume</a>
           </div>
+        </div>
+        <section className="intro">
+          <p>One example: Mezvo sells bags at stalls where the internet drops in the middle of a sale. Their app had to work without it, so it does.</p>
+          <p>I like the whole job, from the first conversation about what is going wrong to the day people start using the thing.</p>
+          <p>I live in Mumbai and I am finishing a computer science degree. Away from the desk it is Barcelona on match nights, India whenever there is cricket, music, a good puzzle, and reading too much about space.</p>
         </section>
 
         <section className="habits">
@@ -54,6 +56,21 @@ export default function About() {
             <li><strong>You see it early.</strong> A working link, then we make it better together.</li>
             <li><strong>I test the awkward cases.</strong> No signal, two people pressing the same button, very long names.</li>
           </ul>
+        </section>
+
+        <section className="after">
+          <h2>After work</h2>
+          <div>
+            <Image src="/about/den.webp" alt="The gaming room upstairs, dark with pink and blue light: Counter-Strike and Valorant on two computers and a football match on the television" width={1600} height={920} sizes="(max-width: 56.25em) 100vw, 56vw" />
+            <h3>Counter-Strike since I was five</h3>
+            <p>That is where I learned to check every corner, and it has stuck. Valorant and FIFA run upstairs as well, and you can play all three.</p>
+            <Link className="btn quiet" href="/#house">Come and play</Link>
+          </div>
+          <div>
+            <Image src="/about/garage.webp" alt="In front of the house at night: a yellow and black Trident at the kerb, behind it a blue Skyline R34 and an orange Supra under a string of bulbs" width={1200} height={960} sizes="(max-width: 56.25em) 100vw, 40vw" />
+            <h3>Things with engines</h3>
+            <p>It is my own street, so I park what I like: a Trident in bumblebee yellow, a Skyline GT-R R34 and a Supra. Press them on the street and turn the sound up.</p>
+          </div>
         </section>
 
         <section className="resume" id="resume">

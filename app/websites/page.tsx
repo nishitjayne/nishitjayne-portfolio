@@ -10,7 +10,9 @@ import { facts, page, share } from '@/lib/seo'
 
 export const metadata: Metadata = page('/websites', 'Website Mall', 'Six websites on a merry-go-round, each one live. They scroll as you scroll, and you can step inside.', share.websites)
 
-const marks = sites.map((s, i) => ({ id: s.slug, name: s.name, at: from(i), from: from(i) - 0.3, to: until(i) + 0.3 }))
+/** Its name lights up and its words come while the ride turns: once the website is there, the graphics card has no time for them. */
+const comes = (i: number) => from(i) - (i ? 0.3 : 0.5)
+const marks = sites.map((s, i) => ({ id: s.slug, name: s.name, at: from(i), from: comes(i), to: until(i) + 0.3 }))
 
 const live = sites.map((s) => ({ slug: s.slug, name: s.name, href: s.live ? s.link?.href : undefined }))
 
@@ -25,7 +27,7 @@ export default function Websites() {
         <div className="ways"><a className="btn" href={`#${sites[0].slug}`}>Take a ride</a></div>
       </Words>
       {sites.map((s, i) => (
-        <Words key={s.slug} from={from(i) - 0.2} to={until(i) + 0.12}>
+        <Words key={s.slug} from={comes(i)} to={until(i) + 0.12}>
           <h2>{s.name}</h2>
           <p>{s.line}</p>
           <div className="ways">
@@ -39,7 +41,7 @@ export default function Websites() {
         <p>Tell me what your website should make people do, and I will tell you what I would build.</p>
         <div className="ways">
           <a className="btn" href={`mailto:${EMAIL}?subject=${encodeURIComponent('A website for us')}`}>Email me</a>
-          <Link className="btn quiet" href="/#websites">Back to the street</Link>
+          <Link className="btn quiet" href="/mall">Stall Market</Link>
         </div>
       </Words>
     </Walk>

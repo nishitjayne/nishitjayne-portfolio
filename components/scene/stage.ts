@@ -29,6 +29,8 @@ export type Scenery = {
   things: Thing[]
   resize: (w: number, h: number) => void
   frame: (f: Frame) => void
+  /** something in here is being played: the mouse (`down` when it presses) belongs to it. Returns the cursor it wants, or nothing while nobody plays */
+  hand?: (at: Vector2, down: boolean) => string | undefined
   /** extra pictures taken before the real one, such as the reflection */
   before?: (gl: WebGLRenderer) => void
   /** nothing moves for now, and something on the page needs the computer more */
@@ -65,7 +67,7 @@ export const burden = (sending: number, waiting: number, times: number) => (wait
 export type Go = (href: string, cover?: string) => undefined
 /** `soon` lets the graphics card get ready for surfaces to come. It needs a moment for each, so a set shows them before it builds anything. */
 export type Make = (go: Go, soon: (...things: Object3D[]) => void) => Promise<Scenery>
-type On = { point: (label: string | undefined, x: number, y: number) => void; say: (line: string) => void; move: (thing: Box) => void }
+type On = { point: (label: string | undefined, x: number, y: number) => void; press: (x: number, y: number) => void; say: (line: string) => void; move: (thing: Box) => void }
 
 export class Stage {
   private gl: WebGLRenderer
@@ -102,6 +104,7 @@ export class Stage {
     addEventListener('resize', this.resize)
     document.addEventListener('visibilitychange', this.turn)
     canvas.addEventListener('pointermove', this.point)
+    canvas.addEventListener('pointerdown', this.press)
     canvas.addEventListener('pointerleave', this.leave)
     canvas.addEventListener('click', this.click)
   }
@@ -172,6 +175,7 @@ export class Stage {
     this.now = this.made.get(name)
     this.spoke = undefined
     air.day.value = air.rain.value = 0 // the street sets them again
+    air.sun.value.setScalar(0)
     this.now?.wake?.()
     this.resize()
     this.turn()
@@ -264,9 +268,13 @@ export class Stage {
     return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y }
   }
 
-  private find(e: MouseEvent) {
+  private spot(e: MouseEvent) {
     const el = this.gl.domElement
-    const spot = new Vector2((e.offsetX / el.clientWidth) * 2 - 1, 1 - (e.offsetY / el.clientHeight) * 2)
+    return new Vector2((e.offsetX / el.clientWidth) * 2 - 1, 1 - (e.offsetY / el.clientHeight) * 2)
+  }
+
+  private find(e: MouseEvent) {
+    const spot = this.spot(e)
     if ((e as PointerEvent).pointerType !== 'touch') this.mouse.copy(spot) // a tap must not swing the camera
     if (!this.now) return
     this.ray.setFromCamera(spot, this.now.camera)
@@ -274,7 +282,11 @@ export class Stage {
     return this.now.things.find((t) => t.hit === hits[0]?.object)
   }
 
+  private press = (e: PointerEvent) => { this.now?.hand?.(this.spot(e), true) }
+
   private point = (e: PointerEvent) => {
+    const cursor = this.now?.hand?.(this.spot(e), false)
+    if (cursor) { this.leave(); this.gl.domElement.style.cursor = cursor; return }
     if (e.pointerType !== 'mouse') return
     const thing = this.find(e)
     if (thing !== this.pointed) { this.pointed?.hover?.(false); thing?.hover?.(true); this.pointed = thing }
@@ -290,7 +302,9 @@ export class Stage {
 
   /** One click, one answer: a thing without words also clears away what the last one said. */
   private click = (e: MouseEvent) => {
+    if (this.now?.hand?.(this.spot(e), false)) return
     const thing = this.find(e)
+    if (thing) this.on.press(e.clientX, e.clientY)
     const line = thing?.tap() ?? ''
     this.spoke = line ? thing : undefined
     this.on.say(line)

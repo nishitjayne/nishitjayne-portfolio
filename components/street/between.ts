@@ -1,7 +1,8 @@
 /** What stands between the shops, to the left of each: x runs from about -10 to -2.7. */
-import { ConeGeometry, CylinderGeometry, ExtrudeGeometry, IcosahedronGeometry, PlaneGeometry, Shape, SphereGeometry, TorusGeometry } from 'three'
+import { ConeGeometry, CylinderGeometry, IcosahedronGeometry, PlaneGeometry, SphereGeometry, TorusGeometry } from 'three'
 import { random, type Kit, type Point } from '../scene/kit.ts'
 import { bulbs, crown, LAMP, palm, plant, rod, tube } from '../scene/parts.ts'
+import { padmini, skyline, supra, trident } from './garage.ts'
 
 const FLOOR = 0.2
 
@@ -35,7 +36,7 @@ const stool = (k: Kit, x: number, z: number, ink: string) => {
 
 function chai(k: Kit) {
   const [x, z] = [-5.3, 0.75]
-  cart(k, x, z, '#2f6f78', '#d9a441', '#8f5a45')
+  cart(k, x, z, '#2f6f78', '#7a1f18', '#8f5a45')
   // stove and kettle, glasses, biscuit jars
   k.box([x - 0.42, 1.3, z - 0.05], [0.5, 0.14, 0.46], '#2b2c31', { of: 'metal' })
   k.put(tube(0.1, 0.03, 10), '#ff9a3d', { at: [x - 0.42, 1.385, z - 0.05], of: 'glow', ghost: true })
@@ -53,7 +54,7 @@ function chai(k: Kit) {
   k.box([x - 2.4, FLOOR + 0.44, 0.35], [1.5, 0.06, 0.36], '#7a4f2f', { of: 'wood' })
   for (const s of [-1, 1]) k.box([x - 2.4 + s * 0.6, FLOOR + 0.21, 0.35], [0.07, 0.42, 0.32], '#7a4f2f', { of: 'wood', cell: 0.5 })
   palm(k, [-3.6, 0.2, -3.4], 6.9, 1)
-  crown(k, [-8.8, 1.7, -2.6], [1.6, 1.05, 0.9], 190, ['#22372a', '#3f6640', '#4f7a49', '#35573a'], 2)
+  crown(k, [-8.8, 1.7, -2.6], [1.6, 1.05, 0.9], ['#2a4433', '#416b46', '#517f50', '#679a5c'], 2)
 }
 
 /** A flame tree with a round seat. */
@@ -63,10 +64,15 @@ function gulmohar(k: Kit) {
   k.put(tube(0.8, 0.07, 22), '#b0a189', { at: [x, FLOOR + 0.45, z], of: 'paving' })
   rod(k, [x, 0.5, z], [x + 0.12, 1.55, z], 0.17, '#5b4a40', { of: 'wood', round: 9, top: 0.13, ghost: false })
   for (const [dx, dy, dz] of [[-0.85, 2.55, 0.1], [0.95, 2.6, 0.0], [0.1, 2.75, -0.45], [0.2, 2.6, 0.5]]) rod(k, [x + 0.12, 1.5, z], [x + dx, dy, z + dz], 0.1, '#5b4a40', { of: 'wood', round: 7, top: 0.045, ghost: false })
-  const inks = ['#26362a', '#4d7a45', '#c8442e', '#d9572f', '#3f6640', '#b83a2c']
-  crown(k, [x - 0.85, 2.85, z + 0.05], [1.05, 0.52, 0.85], 230, inks, 5)
-  crown(k, [x + 0.95, 2.95, z], [1.1, 0.55, 0.85], 240, inks, 6)
-  crown(k, [x + 0.1, 3.2, z - 0.3], [1.0, 0.5, 0.8], 200, inks, 7)
+  const inks = ['#2a3f2e', '#4a7549', '#5c8a50', '#cf4231', '#de5233', '#ee6b3a']
+  crown(k, [x - 0.85, 2.85, z + 0.05], [1.05, 0.52, 0.85], inks, 5)
+  crown(k, [x + 0.95, 2.95, z], [1.1, 0.55, 0.85], inks, 6)
+  crown(k, [x + 0.1, 3.2, z - 0.3], [1.0, 0.5, 0.8], inks, 7)
+  // little lamps in the branches, as on every tree that stands beside a wedding hall
+  for (const [i, [dx, dy, dz]] of ([[-1.6, 2.72, 0.82], [-1.0, 3.2, 0.86], [-0.4, 2.76, 1.05], [0.2, 3.42, 0.72], [0.8, 2.84, 1.05], [1.4, 3.3, 0.82], [1.95, 2.86, 0.75]] as const).entries()) {
+    k.put(new SphereGeometry(0.045, 8, 6), '#ffcf8a', { at: [x + dx, dy, z + dz], of: 'glow', ghost: true })
+    k.lamp({ at: [x + dx, dy, z + dz], color: i % 2 ? '#ffc27a' : '#ffb066', power: 2.1, r: 0.05 })
+  }
   const rnd = random(19)
   for (let i = 0; i < 26; i++) k.box([x + (rnd() - 0.5) * 3.4, FLOOR + 0.008, z + (rnd() - 0.35) * 2.2], [0.07, 0.012, 0.05], '#c8442e', { faces: 't', cell: 9, ghost: true, turn: [0, rnd() * 3, 0] })
   palm(k, [-3.5, 0.2, -4.2], 7.4, 3)
@@ -122,42 +128,20 @@ class CircleTriangle extends PlaneGeometry {
   }
 }
 
-/** The outline of a car seen from the side, given real width. */
-const cut = (points: [number, number][], wide: number, soft = 0.05) => {
-  const g = new ExtrudeGeometry(new Shape().setFromPoints(points.map(([x, y]) => ({ x, y })) as never), { depth: wide - soft * 2, bevelEnabled: true, bevelSize: soft, bevelThickness: soft, bevelSegments: 2, steps: 3 })
-  return g.translate(0, 0, -(wide - soft * 2) / 2)
-}
-
-/** A black and yellow Padmini, parked at the kerb. */
+/** The taxi, parked at the kerb with its lamps on. */
 function taxi(k: Kit) {
-  k.inside({ at: [-5.35, 0, 3.75], scale: 0.94 }, () => {
-    const [black, yellow] = ['#24262b', '#e0a51c']
-    k.put(cut([[-1.95, 0.34], [-1.98, 0.78], [-1.86, 0.9], [-1.0, 0.95], [1.06, 0.95], [1.88, 0.86], [1.98, 0.74], [1.98, 0.34]], 1.52), black, { of: 'metal' })
-    k.put(cut([[-1.02, 0.94], [-0.58, 1.44], [0.64, 1.44], [1.1, 0.94]], 1.3, 0.04), yellow, { of: 'metal' })
-    for (const [a, b] of [[-0.72, -0.02], [0.06, 0.72]]) k.put(cut([[a - (a < -0.5 ? 0.12 : 0), 1.0], [a + (a < -0.5 ? 0.16 : 0), 1.36], [b - (b > 0.5 ? 0.16 : 0), 1.36], [b + (b > 0.5 ? 0.14 : 0), 1.0]], 1.33, 0.01), '#39424f', { of: 'metal' })
-    k.box([0.03, 1.47, 0], [1.28, 0.075, 1.26], yellow, { of: 'metal', cell: 0.3 })
-    k.box([0, 0.72, 0.772], [3.7, 0.05, 0.02], '#b9bcc2', { of: 'metal', cell: 0.6, faces: 'ft' })
-    for (const x of [-0.62, 0.42]) k.box([x, 0.83, 0.775], [0.14, 0.025, 0.02], '#b9bcc2', { of: 'metal', cell: 9 })
-    for (const x of [-1.24, 1.24]) {
-      k.put(tube(0.33, 0.12, 20), '#101114', { at: [x, 0.33, 0.7], turn: [Math.PI / 2, 0, 0] })
-      k.put(tube(0.19, 0.13, 16), '#b9bcc2', { at: [x, 0.33, 0.702], turn: [Math.PI / 2, 0, 0], of: 'metal' })
-      k.put(tube(0.33, 0.12, 14), '#101114', { at: [x, 0.33, -0.7], turn: [Math.PI / 2, 0, 0] })
-    }
-    k.box([2.0, 0.46, 0], [0.09, 0.1, 1.5], '#b9bcc2', { of: 'metal', cell: 0.4 })
-    k.box([-2.0, 0.46, 0], [0.09, 0.1, 1.5], '#b9bcc2', { of: 'metal', cell: 0.4 })
-    k.box([-1.985, 0.72, 0.6], [0.03, 0.12, 0.16], '#d2402b', { of: 'glow', cell: 9 })
-    k.put(new SphereGeometry(0.09, 10, 8), '#ffe2ad', { at: [1.97, 0.72, 0.56], of: 'glow', ghost: true })
-    k.box([0.03, 1.57, 0], [0.42, 0.13, 0.16], '#ffcf7a', { of: 'glow', cell: 9 })
+  k.inside({ at: [-5.35, 0, 3.75] }, () => {
+    padmini(k)
     k.lamp({ at: [2.5, 0.6, 0.5], color: '#ffd9a0', power: 3.5, r: 0.1 })
     k.lamp({ at: [0.4, 3.6, 2.4], color: LAMP, power: 13, r: 0.3 })
   })
-  crown(k, [-6.6, 1.75, -2.7], [1.9, 1.1, 0.9], 230, ['#22372a', '#3f6640', '#4f7a49', '#35573a'], 8)
+  crown(k, [-6.6, 1.75, -2.7], [1.9, 1.1, 0.9], ['#2a4433', '#416b46', '#517f50', '#679a5c'], 8)
   palm(k, [-4.3, 0.2, -4.3], 7.3, 9)
 }
 
 function vadaPav(k: Kit) {
   const [x, z] = [-5.5, 0.75]
-  cart(k, x, z, '#b23a2c', '#e2b23f', '#5d6c74')
+  cart(k, x, z, '#b23a2c', '#1b4a68', '#5d6c74')
   // the pan with vadas, and a glass box of pavs
   k.put(tube(0.2, 0.1, 18, 0.3), '#2b2c31', { at: [x - 0.42, 1.31, z], of: 'metal' })
   k.put(tube(0.27, 0.02, 18), '#c98f3c', { at: [x - 0.42, 1.352, z] })
@@ -172,15 +156,31 @@ function vadaPav(k: Kit) {
   palm(k, [-4.2, 0.2, -4.0], 6.4, 11)
 }
 
-/** Bougainvillea falling over the wall, and a bicycle that leans on it. */
-function flowers(k: Kit) {
-  const inks = ['#2b3a2c', '#b83a72', '#cf4f86', '#a52f63', '#4d7a45', '#d9689a']
-  crown(k, [-7.2, 1.75, -1.15], [1.5, 0.75, 0.62], 330, inks, 14)
-  crown(k, [-5.4, 1.5, -1.12], [1.05, 0.62, 0.5], 240, inks, 15)
-  crown(k, [-8.6, 1.45, -1.12], [0.8, 0.6, 0.5], 170, inks, 16)
+/** Where the three in front of the house stand, how far each is turned, and which of them is mirrored. The Skyline shows its four round lamps, the Supra its face. */
+export const PARKED = {
+  supra: { at: [-7.95, FLOOR + 0.012, -1.0], turn: [0, -1.794, 0], scale: [1, 1, -1] },
+  skyline: { at: [-4.5, FLOOR + 0.012, -1.05], turn: [0, 1.15, 0], scale: [1, 1, 1] },
+  trident: { at: [-1.6, 0, 3.32], turn: [0, -0.44, 0], scale: [1, 1, 1] },
+} satisfies Record<string, { at: Point; turn: Point; scale: Point }>
+
+/** The forecourt of the house: two cars under a string of bulbs, bougainvillea on the wall behind them, and a motorbike at the kerb. */
+function yard(k: Kit) {
+  const ground = FLOOR + 0.012
+  k.box([-6.35, ground - 0.05, -1.9], [7.2, 0.1, 5.7], '#7d7268', { faces: 'ft', of: 'paving', cell: 0.2 })
+  k.inside(PARKED.supra, () => supra(k))
+  k.inside(PARKED.skyline, () => skyline(k))
+  k.inside(PARKED.trident, () => trident(k))
+  k.lamp({ at: [-1.3, 3.4, 6.4], color: '#ffe0b4', power: 11, across: [0.5, 0, 0], up: [0, -0.3, 0.29] }) // the light of the street falls on the Trident
+  bulbs(k, [-9.8, 2.5, -0.7], [-2.62, 2.75, -0.5], 0.35, 15, { power: 0.9, size: 0.04 })
+  const inks = ['#2f4030', '#578a4e', '#b5356e', '#c9437f', '#dd5b94', '#e87aaa']
+  crown(k, [-8.45, 1.75, -4.45], [1.2, 0.85, 0.62], inks, 14)
+  crown(k, [-6.5, 1.8, -4.45], [1.35, 0.95, 0.62], inks, 15)
+  crown(k, [-3.2, 1.7, -4.45], [1.3, 0.8, 0.6], inks, 16)
   const rnd = random(23)
-  for (let i = 0; i < 34; i++) k.box([-6.6 + (rnd() - 0.5) * 4.4, FLOOR + 0.008, -0.55 + rnd() * 1.6], [0.06, 0.012, 0.05], inks[1 + (i % 3)], { faces: 't', cell: 9, ghost: true, turn: [0, rnd() * 3, 0] })
-  k.inside({ at: [-4.55, FLOOR, -0.62], turn: [-0.16, 0, 0] }, () => {
+  for (let i = 0; i < 30; i++) k.box([-6.3 + (rnd() - 0.5) * 6.6, ground + 0.008, -3.4 + rnd() * 4.1], [0.06, 0.012, 0.05], inks[2 + (i % 3)], { faces: 't', cell: 9, ghost: true, turn: [0, rnd() * 3, 0] })
+  palm(k, [-4.3, 0.2, -5.6], 7.6, 5)
+  // the bicycle leans on the wall on the other side of the house
+  k.inside({ at: [4.62, FLOOR, -0.95], turn: [-0.16, 0, 0] }, () => {
     const ink = '#2f6f8f'
     for (const x of [-0.55, 0.55]) {
       k.put(new TorusGeometry(0.34, 0.022, 6, 26), '#1b1c20', { at: [x, 0.36, 0] })
@@ -206,8 +206,8 @@ function post(k: Kit) {
   k.box([x, FLOOR + 1.12, z + 0.245], [0.26, 0.045, 0.04], '#0f1013', { cell: 9 })
   k.box([x, FLOOR + 0.8, z + 0.24], [0.24, 0.3, 0.03], '#e9dfca', { cell: 9 })
   for (let i = 0; i < 4; i++) k.box([x, FLOOR + 0.89 - i * 0.055, z + 0.257], [0.16, 0.013, 0.006], '#5b5148', { cell: 9, faces: 'f', ghost: true })
-  crown(k, [-7.4, 1.7, -2.4], [2.1, 1.1, 0.9], 250, ['#22372a', '#3f6640', '#4f7a49', '#35573a'], 18)
+  crown(k, [-7.4, 1.7, -2.4], [2.1, 1.1, 0.9], ['#2a4433', '#416b46', '#517f50', '#679a5c'], 18)
   palm(k, [-3.7, 0.2, -4.0], 7.2, 20)
 }
 
-export const between = [chai, gulmohar, temple, taxi, vadaPav, flowers, post]
+export const between = [chai, gulmohar, temple, taxi, vadaPav, yard, post]

@@ -9,6 +9,7 @@ export const share = {
   street: card('street', 'A street of small lit shops in Mumbai at night'),
   websites: card('websites', 'A merry-go-round with a website on every screen'),
   mall: card('mall', 'Six stalls in an old market hall at night'),
+  house: card('house', 'A small house at night with a gaming room upstairs, and a Supra, a Skyline and a Trident outside'),
 }
 /** A project shares its first picture; the picture service hands out a size and a format that every app can show. */
 export const shot = (p: Project): Picture => ({ url: `/_next/image?url=${encodeURIComponent(`/work/${p.slug}-1.webp`)}&w=1200&q=75`, width: 1200, height: 750, alt: p.shots[0] })

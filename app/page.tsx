@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { LENGTH, REACH, RISE, centre } from '@/components/street/plan'
 import { Plot } from '@/components/street/Plot'
+import { Play, Seats } from '@/components/street/Seats'
 import { stops } from '@/components/street/stops'
 import { Facts } from '@/components/Facts'
 import { Walk, Words } from '@/components/Walk'
@@ -24,7 +25,7 @@ export default function Home() {
         <Words key={s.id} from={centre(i) - REACH} to={centre(i) + REACH}>
           <h2>{s.title}</h2>
           <p>{s.line}</p>
-          {s.id === 'start' ? <Plot button={s.button} /> : <div className="ways"><Link className="btn" href={s.href} aria-label={`${s.button}: ${s.label}`}>{s.button}</Link></div>}
+          {s.id === 'start' ? <Plot button={s.button} /> : <div className="ways"><Link className="btn" href={s.href} aria-label={`${s.button}: ${s.label}`}>{s.button}</Link>{s.id === 'house' && <Play />}</div>}
         </Words>
       ))}
       <Words from={RISE - 0.5} to={LENGTH + 1}>
@@ -33,10 +34,11 @@ export default function Home() {
         <div className="ways four">
           <a className="btn" href={`mailto:${EMAIL}?subject=${encodeURIComponent('Hello Nishit')}`}>Email me</a>
           <Link className="btn quiet" href="/about#resume">Resume</Link>
-          <a className="btn quiet" href={LINKEDIN}>LinkedIn</a>
-          <a className="btn quiet" href={GITHUB}>GitHub</a>
+          <a className="btn quiet" href={LINKEDIN} target="_blank" rel="noopener">LinkedIn</a>
+          <a className="btn quiet" href={GITHUB} target="_blank" rel="noopener">GitHub</a>
         </div>
       </Words>
+      <Seats />
     </Walk>
   )
 }

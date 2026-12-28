@@ -1,5 +1,5 @@
 /** The words the sets are written in: walls with real openings, shutters, balconies, awnings, lamps, plants. */
-import { ConeGeometry, CylinderGeometry, Euler, IcosahedronGeometry, PlaneGeometry, Quaternion, RingGeometry, SphereGeometry, TorusGeometry, Vector3 } from 'three'
+import { BufferGeometry, CircleGeometry, ConeGeometry, CylinderGeometry, Euler, Float32BufferAttribute, IcosahedronGeometry, Quaternion, RingGeometry, SphereGeometry, TorusGeometry, Vector3 } from 'three'
 import { random, type Kit, type Material, type Point } from './kit.ts'
 
 export type Span = [number, number]
@@ -124,7 +124,7 @@ export function lampPost(k: Kit, x: number, z: number, power = 26) {
   k.inside({ at: [x, 0.2, z] }, () => {
     k.put(tube(0.15, 0.2, 8, 0.12), iron, { at: [0, 0.1, 0], of: 'metal' })
     k.put(tube(0.1, 0.5, 8, 0.07), iron, { at: [0, 0.45, 0], of: 'metal' })
-    k.put(tube(0.05, 2.9, 8, 0.038), iron, { at: [0, 2.1, 0], of: 'metal' })
+    k.put(new CylinderGeometry(0.038, 0.05, 2.9, 8, 9, true), iron, { at: [0, 2.1, 0], of: 'metal' })
     for (const y of [0.72, 3.0, 3.42]) k.put(new TorusGeometry(0.06, 0.022, 6, 10), iron, { at: [0, y, 0], turn: [Math.PI / 2, 0, 0], of: 'metal', ghost: true })
     k.box([0, 3.12, 0], [0.62, 0.03, 0.03], iron, { of: 'metal', cell: 9 })
     k.put(tube(0.11, 0.06, 6, 0.15), iron, { at: [0, 3.52, 0], of: 'metal', ghost: true })
@@ -158,15 +158,69 @@ export function rod(k: Kit, a: Point, b: Point, r: number, color: string, { of =
   k.put(tube(r, way.length(), round, top), color, { at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], turn: [t.x, t.y, t.z], of, ghost })
 }
 
-/** A clay pot with something green in it. */
+/** Where the visitor stands, seen from anything that grows: a leaf shows the light that falls on this side of it. */
+const SEEN = new Vector3(0, -0.28, 0.96)
+const UP = new Vector3(0, 1, 0)
+
+/**
+ * Many leaves in one shape. Each is a diamond of four corners, no more than a slip of paper needs: it springs from its root,
+ * is widest at the belly and lets its tip hang. The root lies in the shade of the others. `look` is the way the light sees it.
+ */
+function leaves() {
+  const [at, face, shade, index]: number[][] = [[], [], [], []]
+  const [side, tip, own] = [new Vector3(), new Vector3(), new Vector3()]
+  return {
+    add(root: Vector3, along: Vector3, wide: number, plane: Vector3, { look, drop = 0, dim = 1, belly = 0.42 }: { look?: Vector3; drop?: number; dim?: number; belly?: number } = {}) {
+      const n = at.length / 3
+      side.crossVectors(along, plane).setLength(wide)
+      tip.copy(root).add(along).y -= drop
+      own.crossVectors(side, along)
+      if (own.dot(look ?? SEEN) < 0) own.negate()
+      own.normalize()
+      if (look) own.lerp(look, 0.72).normalize()
+      for (const s of [0, -1, 1]) at.push(...[0, 1, 2].map((c) => root.getComponent(c) + (s ? along.getComponent(c) * belly + side.getComponent(c) * s : 0)))
+      at.push(tip.x, tip.y, tip.z)
+      for (const d of [0.5, 0.92, 0.92, 1.12]) { shade.push(d * dim); face.push(own.x, own.y, own.z) }
+      index.push(n, n + 2, n + 1, n + 1, n + 2, n + 3)
+    },
+    shape: () => new BufferGeometry().setAttribute('position', new Float32BufferAttribute(at, 3)).setAttribute('normal', new Float32BufferAttribute(face, 3)).setAttribute('shade', new Float32BufferAttribute(shade, 1)).setIndex(index),
+  }
+}
+
+/** A clay pot with something green in it: long leaves that arch over the rim, or a small bush, which may flower. */
 export function plant(k: Kit, at: Point, size = 1, { pot = '#a5532f', leaf = '#4f7d43', seed = 3, bloom = '' } = {}) {
   const rnd = random(seed * 97 + 5)
   k.inside({ at, scale: size }, () => {
     k.put(tube(0.1, 0.2, 10, 0.14), pot, { at: [0, 0.1, 0], of: 'plaster' })
     k.put(tube(0.155, 0.04, 10), pot, { at: [0, 0.21, 0], of: 'plaster', ghost: true })
-    const blade = new PlaneGeometry(0.1, 0.36, 1, 2)
-    for (let i = 0; i < 16; i++) k.put(blade, leaf, { at: [(rnd() - 0.5) * 0.16, 0.36 + rnd() * 0.16, (rnd() - 0.5) * 0.16], turn: [rnd() * 0.9 - 0.45, rnd() * 6.3, rnd() * 1.4 - 0.7], of: 'leaf', ghost: true })
-    if (bloom) for (let i = 0; i < 7; i++) k.put(new IcosahedronGeometry(0.035), bloom, { at: [(rnd() - 0.5) * 0.36, 0.42 + rnd() * 0.24, rnd() * 0.18], ghost: true })
+    k.put(new CircleGeometry(0.135, 10), '#2a211b', { at: [0, 0.215, 0], turn: [-Math.PI / 2, 0, 0], ghost: true })
+    const green = leaves()
+    const [way, root, out] = [new Vector3(), new Vector3(), new Vector3()]
+    if (bloom || seed % 2 === 0) {
+      for (let i = 0; i < 5; i++) rod(k, [0, 0.2, 0], [Math.sin(i * 1.3) * 0.13, 0.4 + (i % 2) * 0.08, Math.cos(i * 1.3) * 0.13], 0.006, '#4a4a2c', { of: 'leaf', round: 3 })
+      for (let i = 0; i < 84; i++) {
+        way.setFromSphericalCoords(1, Math.acos(1 - rnd() * 1.7), rnd() * 6.283)
+        root.copy(way).multiply(out.set(0.19, 0.2, 0.19)).multiplyScalar(0.45 + rnd() * 0.5).add(out.set(0, 0.41, 0))
+        out.copy(way).multiplyScalar(0.8).add(new Vector3(rnd() - 0.5, rnd() * 0.8 - 0.5, rnd() - 0.5)).setLength(0.1 + rnd() * 0.06)
+        green.add(root, out, 0.03 + rnd() * 0.014, new Vector3(rnd() - 0.5, 1, rnd() - 0.5), { look: way, drop: 0.02, dim: 0.6 + rnd() * 0.55 })
+      }
+      if (bloom) for (let i = 0; i < 15; i++) {
+        way.setFromSphericalCoords(1, Math.acos(1 - rnd() * 1.1), rnd() * 6.283)
+        k.put(new CircleGeometry(0.034, 5), bloom, { at: [way.x * 0.24, 0.42 + way.y * 0.25, way.z * 0.24], turn: [-0.4 - rnd() * 0.5, way.x, rnd() * 6], ghost: true })
+      }
+    } else for (let i = 0; i < 24; i++) {
+      // the young ones stand up in the middle, the old ones hang over the rim
+      const [age, turn] = [i / 23, i * 2.4 + rnd() * 0.4]
+      way.setFromSphericalCoords(1, 0.1 + age * 0.95, turn)
+      root.set(way.x * 0.05, 0.2, way.z * 0.05)
+      const long = 0.42 + rnd() * 0.16 - age * 0.06
+      out.copy(way).setLength(long * 0.6)
+      green.add(root, out, 0.026, way, { dim: 0.6 + rnd() * 0.3, belly: 0.75 })
+      root.add(out.multiplyScalar(0.7))
+      out.copy(way).setLength(long * 0.6)
+      green.add(root, out, 0.03, UP, { drop: 0.05 + age * 0.2, dim: 0.95 + rnd() * 0.35, belly: 0.3 })
+    }
+    k.put(green.shape(), leaf, { of: 'leaf', ghost: true })
   })
 }
 
@@ -197,39 +251,80 @@ export function arch(k: Kit, x: number, y: number, r: number, top: number, z: nu
   }
 }
 
-/** A coconut palm. */
-export function palm(k: Kit, at: Point, h: number, seed: number) {
+/** A coconut palm: the young fronds stand up, the old ones hang and turn yellow, and every frond is a rib with a comb of leaflets. `leaf` is how large those are: far away, few large ones do. */
+export function palm(k: Kit, at: Point, h: number, seed: number, leaf = 1) {
   const rnd = random(seed * 31 + 7)
   const lean = (rnd() - 0.5) * 1.2
   const bend = (t: number): Point => [at[0] + lean * t * t, at[1] + h * t, at[2]]
-  for (let i = 0; i < 9; i++) rod(k, bend(i / 9), bend((i + 1) / 9), 0.15 - i * 0.008, '#5d5148', { of: 'wood', round: 7, top: 0.13 - i * 0.008, ghost: false })
-  const [x, y, z] = bend(1)
-  for (let i = 0; i < 13; i++) {
-    const way = (i / 13) * 6.283 + rnd() * 0.3
-    const [long, lift] = [1.9 + rnd() * 0.7, 0.15 + rnd() * 0.75]
-    const leaf = new PlaneGeometry(0.62, long, 2, 6)
-    const p = leaf.attributes.position
-    for (let v = 0; v < p.count; v++) { // the leaf arches over and folds along its rib
-      const t = p.getY(v) / long + 0.5
-      const across = p.getX(v) * Math.sin(Math.min(1, t * 1.15 + 0.12) * Math.PI) ** 0.7
-      const out = long * t * (1 - t * 0.2)
-      const up = lift * long * t - long * 0.95 * t * t - Math.abs(across) * 0.5
-      p.setXYZ(v, Math.sin(way) * out + Math.cos(way) * across, up, Math.cos(way) * out - Math.sin(way) * across)
-    }
-    leaf.computeVertexNormals()
-    k.put(leaf, i % 3 ? '#3c5f3e' : '#4b6f43', { at: [x, y, z], of: 'leaf', ghost: true })
+  const trunk = new CylinderGeometry(1, 1, 1, 8, 30, true)
+  const p = trunk.attributes.position
+  const rings: number[] = []
+  for (let v = 0; v < p.count; v++) { // it leans, swells at its foot, and keeps a scar for every frond it has lost
+    const t = p.getY(v) + 0.5
+    const [ring, r, [x, y, z]] = [Math.round(t * 30) % 2, 0.15 - t * 0.065 + 0.09 * Math.exp(-t * 22), bend(t)]
+    p.setXYZ(v, x + p.getX(v) * (r + ring * 0.007), y, z + p.getZ(v) * (r + ring * 0.007))
+    rings.push(ring ? 1.08 : 0.86)
   }
-  for (let i = 0; i < 4; i++) k.put(new SphereGeometry(0.13, 7, 6), '#7a6a35', { at: [x + Math.sin(i * 1.7) * 0.2, y - 0.16, z + Math.cos(i * 1.7) * 0.2], ghost: true })
+  trunk.computeVertexNormals()
+  k.put(trunk.setAttribute('shade', new Float32BufferAttribute(rings, 1)), '#6a5d52')
+  const heart = new Vector3(...bend(1))
+  const [spot, way, side, out, over] = [0, 1, 2, 3, 4].map(() => new Vector3())
+  const [green, ribs, old] = [leaves(), leaves(), leaves()]
+  const FRONDS = 19
+  for (let i = 0; i < FRONDS; i++) {
+    const age = (i + rnd() * 0.6) / FRONDS
+    const [turn, long] = [i * 2.4 + rnd() * 0.5, 1.75 + Math.sin(Math.min(1, age * 1.4) * 1.6) * 0.85 + rnd() * 0.25]
+    let tilt = 1.35 - age * 1.75 // how steeply it leaves the trunk
+    const fall = 0.9 + age * 0.5 + rnd() * 0.3 // how far its tip has bent down
+    const of = age > 0.9 ? old : green
+    spot.copy(heart)
+    side.set(Math.cos(turn), 0, -Math.sin(turn))
+    const STEPS = Math.round(21 / leaf)
+    for (let j = 0; j < STEPS; j++) {
+      const t = j / STEPS
+      way.set(Math.sin(turn) * Math.cos(tilt), Math.sin(tilt), Math.cos(turn) * Math.cos(tilt)).multiplyScalar(long / STEPS)
+      if (j % 3 === 0) ribs.add(spot, out.copy(way).multiplyScalar(3.4), 0.026 * (1.1 - t), over.crossVectors(way, side), { belly: 0.3, dim: 1.5 })
+      if (t > 0.1) for (const s of [-1, 1]) {
+        const reach = 0.66 * Math.sin((0.12 + 0.83 * t) * Math.PI) ** 0.62 * (0.9 + rnd() * 0.2)
+        const open = 1.25 - t * 0.75
+        out.copy(way).normalize().multiplyScalar(Math.cos(open)).addScaledVector(side, s * Math.sin(open)).addScaledVector(UP, -0.18 - age * 0.35).setLength(reach)
+        over.crossVectors(way, side).normalize().addScaledVector(side, s * 0.5)
+        of.add(spot, out, 0.022 * leaf, over, { drop: reach * (0.12 + 0.3 * age), dim: 0.72 + rnd() * 0.4 + 0.25 * (1 - age), belly: 0.35 })
+      }
+      spot.add(way)
+      tilt -= (fall / STEPS) * (0.5 + t * 1.3)
+    }
+  }
+  k.put(green.shape(), '#639a55', { of: 'leaf', ghost: true })
+  k.put(old.shape(), '#a08a45', { of: 'leaf', ghost: true })
+  k.put(ribs.shape(), '#9aa65a', { of: 'leaf', ghost: true })
+  for (let i = 0; i < 5; i++) k.put(new SphereGeometry(0.12, 7, 6), i % 2 ? '#7a6a35' : '#6f7d3c', { at: [heart.x + Math.sin(i * 1.3) * 0.2, heart.y - 0.18 - (i % 2) * 0.08, heart.z + Math.cos(i * 1.3) * 0.2], ghost: true })
 }
 
-/** A round leafy crown made of many small leaves over a few dark balls. */
-export function crown(k: Kit, at: Point, size: Point, leaves: number, inks: string[], seed: number) {
+/** A leafy crown: a dark heart in a few round puffs, and small leaves all over it. `inks` runs from the heart outwards: what grows low and deep first, what reaches the sun last. */
+export function crown(k: Kit, at: Point, size: Point, inks: string[], seed: number, leaf = 1) {
   const rnd = random(seed * 57 + 3)
-  k.put(new IcosahedronGeometry(1, 2), inks[0], { at, scale: [size[0] * 0.82, size[1] * 0.8, size[2] * 0.82], of: 'plain' })
-  const leaf = new PlaneGeometry(0.23, 0.15)
-  for (let i = 0; i < leaves * 1.5; i++) {
-    const [u, v] = [rnd() * 6.283, Math.acos(rnd() * 1.5 - 0.5)]
-    const r = 0.86 + rnd() * 0.22
-    k.put(leaf, inks[1 + Math.floor(rnd() * (inks.length - 1))], { at: [at[0] + Math.sin(v) * Math.cos(u) * size[0] * r, at[1] + Math.cos(v) * size[1] * r, at[2] + Math.sin(v) * Math.sin(u) * size[2] * r], turn: [rnd() * 6, rnd() * 6, rnd() * 6], scale: 0.7 + rnd() * 0.7, of: 'leaf', ghost: true })
+  const [way, spot, out, plane, middle, wide] = [new Vector3(), new Vector3(), new Vector3(), new Vector3(), new Vector3(...at), new Vector3(...size)]
+  const puffs = Array.from({ length: 9 }, () => new Vector3().setFromSphericalCoords(1, Math.acos(1 - rnd() * 1.5), rnd() * 6.283))
+  const reach = (way: Vector3) => 0.7 + 0.24 * Math.max(0, (Math.max(...puffs.map((p) => p.dot(way))) - 0.6) / 0.4)
+  const heart = new IcosahedronGeometry(1, 3)
+  const p = heart.attributes.position
+  for (let i = 0; i < p.count; i++) { way.fromBufferAttribute(p, i); const r = reach(way); p.setXYZ(i, way.x * r, way.y * r, way.z * r) }
+  heart.computeVertexNormals()
+  const deep = Array.from({ length: p.count / 3 }, () => 0.55 + rnd() * 0.75) // every facet a little brighter or darker: the leaves behind the leaves
+  heart.setAttribute('shade', new Float32BufferAttribute(deep.flatMap((d) => [d, d, d]), 1))
+  k.put(heart, inks[0], { at, scale: size, of: 'leaf' })
+  const kinds = inks.slice(1).map(leaves)
+  for (let i = 0; i < (size[0] * size[1] + size[1] * size[2] + size[0] * size[2]) * 150 / leaf ** 2; ) {
+    way.setFromSphericalCoords(1, Math.acos(1 - rnd() * 1.85), rnd() * 6.283)
+    if (way.z < -0.35 && way.y < 0.7) continue // nobody walks round the back
+    i++
+    const far = rnd()
+    spot.copy(way).multiplyScalar(reach(way) + far * 0.1).multiply(wide).add(middle)
+    out.set(rnd() - 0.5, rnd() * 0.9 - 0.75, rnd() - 0.5).addScaledVector(way, 0.5).setLength((0.17 + rnd() * 0.09) * leaf)
+    plane.copy(way).add(new Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5))
+    const high = Math.min(0.999, Math.max(0, (way.y + 0.6) * 0.42 + far * 0.3 + (rnd() - 0.6) * 0.7))
+    kinds[Math.floor(high * kinds.length)].add(spot, out, (0.05 + rnd() * 0.025) * leaf, plane, { look: way, drop: 0.02, dim: 0.6 + far * 0.35 + rnd() * 0.3 })
   }
+  kinds.forEach((kind, i) => k.put(kind.shape(), inks[i + 1], { of: 'leaf', ghost: true }))
 }

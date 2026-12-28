@@ -6,13 +6,14 @@ const sets = {
   street: () => import('../street/set.ts'),
   websites: () => import('../websites/set.ts'),
   market: () => import('../market/set.ts'),
+  games: () => import('../games/set.ts'),
 }
 export type SetName = keyof typeof sets
-/** The city behind the street shines by itself, so no light was worked out for it. */
-const unlit: Partial<Record<SetName, () => Promise<Pieces>>> = { street: async () => ({ towers: (await import('../street/city.ts')).skyline() }) }
+/** Pieces nobody worked out light for: the city behind the street shines by itself, and what a player holds is always on the move. */
+const unlit: Partial<Record<SetName, () => Promise<Pieces>>> = { street: async () => ({ towers: (await import('../street/city.ts')).skyline() }), games: async () => (await import('../games/set.ts')).loose() }
 type Numbers = Float32Array | Int8Array | Uint8Array
 /** One piece in a form that can be handed from one core to another. */
-export type Parts = { lamps: Lamp[]; index: Uint16Array | Uint32Array; columns: [name: string, array: Numbers, wide: number][]; ball: [x: number, y: number, z: number, r: number] }
+export type Parts = { lamps: Lamp[]; marks: number[]; index: Uint16Array | Uint32Array; columns: [name: string, array: Numbers, wide: number][]; ball: [x: number, y: number, z: number, r: number] }
 
 export async function assemble(name: SetName, light: Promise<ArrayBuffer | null>): Promise<Record<string, Parts>> {
   const pieces: Pieces = (await sets[name]()).default()
@@ -22,6 +23,6 @@ export async function assemble(name: SetName, light: Promise<ArrayBuffer | null>
     const g = kit.geometry(shines?.[key])
     g.computeBoundingSphere()
     const { center: c, radius } = g.boundingSphere!
-    return [key, { lamps: kit.lamps, index: g.index!.array as Uint16Array, columns: Object.entries(g.attributes).map(([n, a]) => [n, a.array as Numbers, a.itemSize]), ball: [c.x, c.y, c.z, radius] }]
+    return [key, { lamps: kit.lamps, marks: kit.marks, index: g.index!.array as Uint16Array, columns: Object.entries(g.attributes).map(([n, a]) => [n, a.array as Numbers, a.itemSize]), ball: [c.x, c.y, c.z, radius] }]
   }))
 }

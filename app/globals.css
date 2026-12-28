@@ -51,8 +51,17 @@ html:has(dialog:modal) { overflow: hidden; }
 .btn, .back, .hear, .quick summary, .desk-close { min-height: 48px; padding: 0 24px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: var(--r); background: rgb(27 23 48 / 0.08); color: inherit; font: 680 1.0625rem/1.15 var(--display), sans-serif; text-decoration: none; white-space: nowrap; cursor: pointer; user-select: none; transition: background-color 150ms, color 150ms, box-shadow 150ms, scale 150ms var(--out); }
 .btn:not(.quiet) { background: var(--accent); color: #fff7ea; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.18), 0 1px 2px rgb(27 23 48 / 0.3), 0 8px 20px -8px rgb(120 16 48 / 0.6); }
 .btn.small, .back, .hear, .quick summary, .desk-close { min-height: 44px; padding-inline: 16px; }
-.btn:active, .brand:active, .back:active, .hear:active, .quick summary:active, .thumbs button:active, .desk-close:active { scale: 0.96; }
-.theatre[data-set] ~ * .btn.quiet { background: rgb(255 243 223 / 0.14); }
+/* Every press is felt under the finger too, where nothing hovers. What is as wide as the page gives way less, or its ends would jump. */
+:is(.btn, .brand, .back, .hear, .quick summary, .thumbs button, .desk-close, .line a, .layers button, .resume h5 a, .foot address a, .skip):active { scale: 0.96; }
+p a { border-radius: 3px; transition: background-color 150ms, color 150ms; }
+p a:not(.btn):active { background: var(--accent); color: #fff7ea; box-shadow: 0 0 0 4px var(--accent); }
+:is(.tile, .rows a, .next, .quick li a, .quick li button):active { scale: 0.99; }
+.quick li :is(a, button):active, .quick li a:active span { background: var(--accent); color: #fff7ea; }
+.tile:active { box-shadow: 0 0 0 4px var(--ink); }
+.rows a:active { background: var(--ink); color: var(--cream); }
+/* what opens in a tab of its own says so */
+:is(.btn, .foot address a)[target='_blank']:not([id^='live-'])::after { content: ''; flex: none; width: 9px; height: 9px; margin-left: 9px; border: solid; border-width: 2.5px 2.5px 0 0; background: linear-gradient(to bottom right, transparent 40%, currentColor 0 60%, transparent 0); }
+.theatre[data-set] ~ main .btn.quiet, .theatre[data-set] ~ .top :is(.back, .hear, summary) { color: var(--cream); background: rgb(7 12 27 / 0.58); box-shadow: inset 0 0 0 1px rgb(255 243 223 / 0.28); }
 .ways { display: flex; flex-wrap: wrap; gap: 12px; }
 
 /* the bar: a name, the way back and the menu. The logo stands on the left edge of the page and the menu on the right one */
@@ -64,12 +73,11 @@ html:has(dialog:modal) { overflow: hidden; }
 .top::before { content: ''; position: absolute; z-index: -1; inset: 0; background: var(--bg); box-shadow: 0 1px 0 var(--edge); }
 @supports (animation-timeline: scroll()) { .top::before { animation: ground linear both; animation-timeline: scroll(root); animation-range: 0 90px; } } /* once the page runs under it */
 @keyframes ground { from { opacity: 0; } }
-.theatre[data-set] ~ .top::before { inset: 0 0 -40px; background: linear-gradient(rgb(7 12 27 / 0.62), rgb(7 12 27 / 0)); box-shadow: none; animation: none; } /* readable over a bright website too */
+.theatre[data-set] ~ .top::before { inset: 0 0 -40px; background: linear-gradient(rgb(7 12 27 / 0.72), rgb(7 12 27 / 0)); box-shadow: none; animation: none; } /* readable over a bright website too */
 .brand { min-height: 44px; margin-left: -8px; padding: 0 12px 0 8px; display: inline-flex; align-items: center; gap: 8px; border-radius: var(--r); font-weight: 750; font-size: 1.07em; text-decoration: none; white-space: nowrap; transition: background-color 150ms, color 150ms, scale 150ms var(--out); }
 .brand img { flex: none; }
 .back::before { content: ''; width: 9px; height: 9px; margin: 0 9px 0 2px; border: solid; border-width: 0 0 2.5px 2.5px; rotate: 45deg; }
 .back span:last-child { display: none; }
-.theatre[data-set] ~ .top :is(.back, .hear, summary) { background: rgb(7 12 27 / 0.55); }
 /* three bars that lie flat while the street is silent */
 :is(.hear, .quick) i { width: 16px; height: 16px; margin-right: 8px; background: linear-gradient(currentColor 0 0) 0 / 4px 100% no-repeat, linear-gradient(currentColor 0 0) 6px / 4px 100% no-repeat, linear-gradient(currentColor 0 0) 12px / 4px 100% no-repeat; }
 :is(.hear, .quick button)[aria-pressed='false'] i { background-size: 4px 4px; background-position-y: 100%; opacity: 0.8; }
@@ -81,7 +89,7 @@ html:has(dialog:modal) { overflow: hidden; }
 .quick ul { position: absolute; right: var(--side); top: calc(100% - 4px); width: min(22rem, 100% - 2 * var(--side)); max-height: calc(100dvh - 88px); overflow-y: auto; overscroll-behavior: contain; padding: 8px; border-radius: var(--R); background: var(--face); color: var(--ink); font-size: var(--text); box-shadow: 0 0 0 1px rgb(27 23 48 / 0.08), 0 24px 60px -12px rgb(7 12 27 / 0.5); color-scheme: light; animation: settle 200ms var(--out); }
 /* What a press opens is there by itself, and a movement only brings it in: it may never begin as nothing, or a busy phone shows nothing. */
 @keyframes settle { from { translate: 0 -10px; } }
-.quick li :is(a, button) { width: 100%; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; min-height: 44px; padding: 4px 16px; display: flex; justify-content: space-between; align-items: center; gap: 12px; border-radius: var(--r); font-weight: 680; line-height: 1.2; text-decoration: none; transition: background-color 120ms, color 120ms; }
+.quick li :is(a, button) { width: 100%; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; min-height: 44px; padding: 4px 16px; display: flex; justify-content: space-between; align-items: center; gap: 12px; border-radius: var(--r); font-weight: 680; line-height: 1.2; text-decoration: none; transition: background-color 120ms, color 120ms, scale 150ms var(--out); }
 .quick li span { font-size: 0.94em; font-weight: 450; color: var(--soft); text-align: right; }
 .quick a[aria-current] { background: #e7e0f3; }
 .only-phone { display: none; }
@@ -97,9 +105,12 @@ main { position: relative; }
 .point { position: fixed; z-index: 4; left: 0; top: 0; padding: 6px 12px 4px; border-radius: 10px; background: var(--deep); color: var(--cream); font-weight: 620; font-size: 0.95rem; line-height: 1.3; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity 120ms ease-out; }
 .point[data-on] { opacity: 1; }
 @media (hover: none) { .point { display: none; } }
+/* where a press landed, on whatever answers */
+.ring { position: fixed; z-index: 4; left: -28px; top: -28px; width: 56px; height: 56px; border-radius: 50%; box-shadow: inset 0 0 0 3px var(--cream), 0 0 0 1.5px rgb(7 12 27 / 0.5); pointer-events: none; opacity: 0; }
 /* a few words from whatever was clicked, beside it and never on top of it */
-.bubble { position: fixed; z-index: 2; left: 0; top: 0; width: max-content; max-width: min(250px, 60vw); padding: 7px 13px 5px; border-radius: var(--r); background: var(--cream); color: var(--ink); font-weight: 650; font-size: 0.98rem; line-height: 1.25; box-shadow: 0 10px 26px -6px rgb(7 12 27 / 0.7); pointer-events: none; opacity: 0; transition: opacity 150ms ease-out, visibility 0s 150ms; visibility: hidden; }
+.bubble { position: fixed; z-index: 2; left: 0; top: 0; width: max-content; max-width: min(300px, 70vw); padding: 7px 13px 5px; border-radius: var(--r); background: var(--cream); color: var(--ink); font-weight: 650; font-size: 0.98rem; line-height: 1.25; box-shadow: 0 10px 26px -6px rgb(7 12 27 / 0.7); pointer-events: none; opacity: 0; transition: opacity 150ms ease-out, visibility 0s 150ms; visibility: hidden; }
 .bubble[data-on] { opacity: 1; visibility: visible; animation: pop 220ms var(--out); }
+.bubble[data-found]::after { content: attr(data-found); display: block; margin-top: 2px; color: var(--soft); font-weight: 560; font-size: 0.86rem; }
 .bubble[data-side='above'] { border-bottom-left-radius: 3px; }
 .bubble[data-side='right'] { border-top-left-radius: 3px; }
 .bubble[data-side='left'] { border-top-right-radius: 3px; }
@@ -130,28 +141,45 @@ main { position: relative; }
 /* the words along the way */
 .walk { --column: min(560px, 42vw); --title: clamp(2.5rem, 4.6vw, 4.5rem); position: relative; }
 .stop { position: absolute; }
-.walk::before { content: ''; position: fixed; inset: 0; pointer-events: none; background: radial-gradient(75% 85% at 0% 26%, rgb(7 12 27 / 0.66), rgb(7 12 27 / 0) 72%); }
+.walk::before { content: ''; position: fixed; inset: 0; pointer-events: none; background: radial-gradient(75% 85% at 0% 26%, rgb(7 12 27 / 0.8), rgb(7 12 27 / 0) 80%); transition: opacity 400ms ease-out; }
 .words { position: fixed; left: var(--side); top: clamp(120px, 18vh, 184px); width: var(--column); display: grid; gap: 16px; justify-items: start; visibility: hidden; transition: visibility 0s 180ms; }
 .words[data-on] { visibility: visible; transition: none; }
 .words > * { opacity: 0; translate: 0 -8px; transition: opacity 130ms ease-out, translate 0s 180ms; }
-.words[data-on] > * { opacity: 1; translate: 0 0; transition: opacity 420ms ease-out 130ms, translate 560ms var(--out) 130ms; } /* once the old words are gone */
+.words[data-on] > * { opacity: 1; translate: 0 0; transition: opacity 420ms ease-out 130ms, translate 560ms var(--out) 130ms; will-change: opacity, translate; } /* once the old words are gone */
 .words[data-on] > :nth-child(2) { transition-delay: 180ms; }
 .words[data-on] > :nth-child(n + 3) { transition-delay: 230ms; }
 .words:not([data-on]) > * { translate: 0 14px; }
 .words h1, .words h2 { margin-top: -0.22em; font-size: var(--title); text-shadow: 0 1px 30px rgb(7 12 27 / 0.55); }
-.words p { max-width: 36ch; font-size: 1.25rem; line-height: 1.42; text-wrap: balance; text-shadow: 0 1px 16px rgb(7 12 27 / 0.7); }
+.words p { max-width: 36ch; font-size: 1.25rem; line-height: 1.42; text-wrap: balance; text-shadow: 0 1px 3px rgb(7 12 27 / 0.4), 0 1px 18px rgb(7 12 27 / 0.75); }
 .words .ways, .plot { margin-top: 4px; }
+
+/* while the sun is up over the street its words are dark on a light sky; as it sets the night comes back (street/Scenery.ts says when) */
+.theatre[data-set='street']::after { content: ''; position: fixed; inset: 0; pointer-events: none; background: radial-gradient(70% 80% at 0% 26%, rgb(222 236 250 / 0.8), rgb(222 236 250 / 0) 80%); opacity: 0; transition: opacity 400ms ease-out; }
+.theatre[data-set] ~ .top::before { transition: opacity 400ms ease-out; }
+[data-day] .theatre[data-set='street'] ~ .top::before { opacity: 0; }
+[data-day] .theatre[data-set='street'] ~ .top .brand { color: var(--ink); }
+[data-day] .theatre[data-set='street'] ~ .top .brand:focus-visible { outline-color: var(--ink); }
 .plot { display: grid; grid-template-columns: minmax(0, 260px) auto; gap: 8px 12px; }
 .plot label { grid-column: 1 / -1; font-weight: 620; }
 .plot input { min-height: 48px; min-width: 0; padding: 0 16px; border: 0; border-radius: var(--r); background: var(--cream); color: var(--ink); font: 650 1.0625rem/1.2 var(--display), sans-serif; }
 
-/* the line: every stop on the street, like the map inside a local train */
-.line { position: fixed; left: var(--side); right: var(--side); bottom: 20px; display: flex; justify-content: space-between; font-size: min(0.9375rem, 1.3vw); font-weight: 600; }
-.line::before { content: ''; position: absolute; left: 0; right: 0; top: 6px; height: 2px; background: rgb(255 243 223 / 0.28); }
-.line a { position: relative; min-height: 44px; padding: 20px 0 0; text-decoration: none; opacity: 0.72; text-shadow: 0 1px 10px var(--deep); user-select: none; transition: opacity 200ms; }
-.line a::before { content: ''; position: absolute; top: 1px; left: 0; width: 12px; height: 12px; border-radius: 50%; background: var(--night); box-shadow: inset 0 0 0 2px rgb(255 243 223 / 0.75); transition: background-color 200ms, box-shadow 200ms, scale 200ms var(--out); }
+/* the line: every stop on the street, like the map inside a local train. It brings its own shade, so no lamp in the wet road shines through a name */
+.line { position: fixed; inset: auto 0 0; padding: 40px var(--side) 20px; display: flex; justify-content: space-between; background: linear-gradient(rgb(7 12 27 / 0), rgb(7 12 27 / 0.72) 62%); font-size: min(0.9375rem, 1.3vw); font-weight: 600; }
+.line::before { content: ''; position: absolute; left: var(--side); right: var(--side); top: 46px; height: 2px; background: rgb(255 243 223 / 0.28); }
+.line a { position: relative; min-height: 44px; padding: 20px 0 0; text-decoration: none; opacity: 0.84; text-shadow: 0 1px 10px var(--deep); user-select: none; transition: scale 150ms var(--out); }
+.line a::before { content: ''; position: absolute; top: 1px; left: 0; width: 12px; height: 12px; border-radius: 50%; background: var(--night); box-shadow: inset 0 0 0 2px rgb(255 243 223 / 0.75); }
 .line a[data-on] { opacity: 1; }
 .line a[data-on]::before { background: var(--cream); box-shadow: inset 0 0 0 2px var(--cream), 0 0 0 4px rgb(255 243 223 / 0.25); }
+
+/* upstairs in front of a screen: the words and the line make room for the games */
+.seats { position: fixed; left: var(--side); right: var(--side); bottom: 16px; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; opacity: 0; visibility: hidden; transition: opacity 150ms ease-out, visibility 0s 150ms; }
+.seats .btn:last-child { margin-left: 16px; }
+.theatre[data-set] ~ main .seats .btn[aria-pressed='true'] { background: var(--cream); color: var(--ink); }
+[data-play] .seats { opacity: 1; visibility: visible; transition: opacity 250ms ease-out 450ms; }
+[data-play] .line, [data-play] .words > :nth-child(n) { opacity: 0; visibility: hidden; transition: opacity 150ms ease-out, visibility 0s 150ms; }
+[data-play] .walk::before { opacity: 0; }
+[data-play] .theatre canvas { touch-action: none; } /* a finger aims now */
+.theatre[data-flat] ~ main .play { display: none; }
 
 /* ---- inside: the light is on ---- */
 .shop > header, .story, .next, .about, .resume, .tiles, .rows { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--gap); align-items: start; }
@@ -192,7 +220,7 @@ main { position: relative; }
 .stack ul { display: flex; flex-wrap: wrap; gap: 4px 24px; }
 
 /* the shop next door, half in view already */
-.next { height: clamp(256px, 27vw, 400px); padding-inline: var(--side); grid-template-rows: 100%; overflow: clip; text-decoration: none; }
+.next { height: clamp(256px, 27vw, 400px); padding-inline: var(--side); grid-template-rows: 100%; overflow: clip; text-decoration: none; transition: scale 150ms var(--out); }
 .next > span { grid-column: span 5; align-self: center; display: grid; gap: 8px; }
 .next small { font-size: inherit; font-weight: 640; }
 .next strong { margin-left: -0.036em; font-size: var(--title); font-weight: 780; line-height: 1.02; letter-spacing: -0.022em; text-wrap: balance; }
@@ -221,19 +249,28 @@ main { position: relative; }
 .rows a > span { display: grid; gap: 4px; } /* the capitals begin where the picture begins */
 .rows strong { margin-top: -0.18em; font-size: 1.25rem; font-weight: 740; line-height: 1.15; }
 .rows span span { line-height: 1.36; text-wrap: pretty; }
-.tile:active, .rows a:active { scale: 0.99; }
 
-/* my house. The eighth column is the line here: how I work and the short facts of the resume stand on it */
+/* my house. The words beside the study begin and end where it does. Below it the eighth column is the line: how I work, the garage and the short facts of the resume stand on it */
 .about { padding: var(--roof) var(--side) 96px; row-gap: 48px; }
 .about > * { grid-column: 1 / -1; }
-.about > img { width: 100%; height: clamp(280px, 58svh, 640px); object-fit: cover; object-position: 50% 36%; border-radius: var(--R); box-shadow: 0 34px 70px -28px rgb(27 23 48 / 0.6); }
-.about .intro { grid-column: span 7; display: grid; gap: 16px; }
+.about > :is(h1, .hello) { grid-column: 1 / span 5; }
+.about > img { grid-area: 1 / 6 / span 2 / -1; }
+.about img { width: 100%; object-fit: cover; border-radius: var(--R); box-shadow: 0 34px 70px -28px rgb(27 23 48 / 0.6); }
+.hello { align-self: end; display: grid; gap: 24px; }
+.hello .lead { max-width: 24ch; font-size: clamp(1.4375rem, 2.1vw, 1.875rem); font-weight: 680; line-height: 1.24; }
+.about .intro { grid-column: span 7; display: grid; gap: 16px; align-content: start; }
 .intro p { max-width: 62ch; }
-.intro .lead { max-width: 30ch; font-size: clamp(1.4375rem, 2.1vw, 1.875rem); font-weight: 680; line-height: 1.24; }
-.intro .ways { margin-top: 8px; }
 .about .habits { grid-column: 8 / -1; display: grid; gap: 16px; }
 .habits ul { display: grid; gap: 16px; }
 .habits strong { display: block; font-weight: 740; }
+.about .after { display: grid; grid-template-columns: subgrid; row-gap: 16px; }
+.after > h2 { grid-column: 1 / -1; }
+.after > div { grid-column: span 7; display: grid; gap: 8px; align-content: start; justify-items: start; }
+.after > div + div { grid-column: 8 / -1; }
+.after img { height: clamp(240px, 29vw, 520px); margin-bottom: 8px; }
+.after h3 { font-size: 1.375rem; font-weight: 750; line-height: 1.15; }
+.after p { max-width: 54ch; }
+.after .btn { margin-top: 8px; }
 .about .resume { scroll-margin-top: 96px; margin-top: 16px; padding: 48px; grid-template-columns: subgrid; row-gap: 32px; border-radius: var(--R); background: var(--face); box-shadow: 0 0 0 1px rgb(27 23 48 / 0.08), 0 30px 70px -40px rgb(27 23 48 / 0.5); }
 .resume-top { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
 .resume-top h2 { font-size: var(--head); }
@@ -246,7 +283,7 @@ main { position: relative; }
 .client ul { display: grid; gap: 4px; }
 .client + .client { margin-top: 16px; }
 .resume h5 { margin-bottom: 4px; font-size: inherit; font-weight: 720; line-height: 1.4; }
-.resume h5 a { text-underline-offset: 4px; text-decoration-color: var(--accent); border-radius: 4px; transition: color 150ms, background-color 150ms, box-shadow 150ms; }
+.resume h5 a { text-underline-offset: 4px; text-decoration-color: var(--accent); border-radius: 4px; display: inline-block; transition: color 150ms, background-color 150ms, box-shadow 150ms, scale 150ms var(--out); }
 .resume aside h3 + * { margin-bottom: 32px; }
 .resume dl { display: grid; gap: 12px; }
 .resume aside > :last-child { margin-bottom: 0; }
@@ -267,20 +304,19 @@ main { position: relative; }
 .layers li { display: grid; gap: 4px; align-content: start; justify-items: start; }
 .layers button { min-height: 44px; margin-left: -12px; padding: 0 12px; border: 0; border-radius: var(--r); background: none; color: inherit; font: 740 var(--lead)/1.15 var(--display), sans-serif; cursor: pointer; transition: background-color 150ms, color 150ms, scale 150ms var(--out); }
 .layers button[aria-pressed='true'] { color: var(--accent); text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 6px; }
-.layers button:active { scale: 0.96; }
 
 /* the last scene: out on the street again, in front of the plot that is still free */
 .foot { position: relative; isolation: isolate; min-height: min(620px, 92svh); padding: 96px var(--side) 24px; display: grid; align-content: space-between; gap: 48px; background: var(--night); color: var(--cream); }
 .foot img { position: absolute; z-index: -2; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: right; }
 .foot .plot-tall { display: none; }
-.foot::before { content: ''; position: absolute; z-index: -1; inset: 0; background: linear-gradient(90deg, rgb(7 12 27 / 0.9), rgb(7 12 27 / 0.62) 34%, rgb(7 12 27 / 0) 60%), linear-gradient(rgb(7 12 27 / 0) 66%, rgb(7 12 27 / 0.86) 92%); }
+.foot::before { content: ''; position: absolute; z-index: -1; inset: 0; background: linear-gradient(90deg, rgb(7 12 27 / 0.92), rgb(7 12 27 / 0.76) 40%, rgb(7 12 27 / 0) 56%), linear-gradient(rgb(7 12 27 / 0) 66%, rgb(7 12 27 / 0.86) 92%); }
 .foot-say { max-width: min(560px, 44vw); display: grid; gap: 16px; }
 .foot h2 { font-size: clamp(2.125rem, 4.2vw, 4rem); }
 .foot p { max-width: 38ch; font-size: 1.25rem; line-height: 1.42; }
 .foot-say .ways { margin-top: 8px; }
 .foot .btn.quiet { background: rgb(255 243 223 / 0.16); }
 .foot address { display: flex; flex-wrap: wrap; align-items: center; gap: 0 24px; font-style: normal; font-weight: 600; }
-.foot address a { min-height: 44px; display: inline-flex; align-items: center; text-decoration-color: rgb(255 243 223 / 0.45); text-underline-offset: 5px; border-radius: 6px; transition: color 150ms, background-color 150ms, box-shadow 150ms; }
+.foot address a { min-height: 44px; display: inline-flex; align-items: center; text-decoration-color: rgb(255 243 223 / 0.45); text-underline-offset: 5px; border-radius: 6px; transition: color 150ms, background-color 150ms, box-shadow 150ms, scale 150ms var(--out); }
 .foot address span { margin-left: auto; }
 .foot :focus-visible, .shut :focus-visible { outline-color: var(--cream); }
 
@@ -294,29 +330,32 @@ main { position: relative; }
 .desk-ways { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .desk-ways .btn { padding-inline: 8px; }
 .desk-ways .btn:first-child { grid-column: 1 / -1; }
-.theatre[data-set] ~ .desk .btn.quiet { background: rgb(27 23 48 / 0.08); }
 .desk-close { position: absolute; right: 24px; top: 24px; }
 
 /* the real website on the front screen: websites/Scenery.ts lays the pane over it, dot for dot */
 .live { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: none; color: var(--cream); overflow: clip; color-scheme: dark; outline: 0; }
-.live[data-inside] { pointer-events: auto; }
+.live[data-inside] { pointer-events: auto; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; }
+.live[data-inside]::after { content: ''; position: absolute; top: 100%; width: 1px; height: 2px; } /* two dots to scroll: whoever goes on at the end of a website gets here, and that is the way out (Live.tsx) */
 .live::backdrop { background: none; }
 .live-pane { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: clip; opacity: 0; transition: opacity 380ms ease-out; font-size: medium; } /* the size of letters the visitor's browser asks for: Scenery.ts makes room for them */
 .live-pane[data-here] { opacity: 1; }
-.live-pane[data-off] { opacity: 0; visibility: hidden; transition: none; }
-.live-pane[data-off]:has([data-draws]) { opacity: 0.001; visibility: visible; } /* the first one wakes up behind the title, too faint to see: what cannot be seen at all does not draw */
+.live-pane[data-off] { opacity: 0; transition: none; }
+.live-pane[data-off]:has([data-draws]) { opacity: 0.001; } /* the first one wakes up behind the title, too faint to see: what cannot be seen at all does not draw */
 .live-pane:not([style*='matrix']) { inset: 72px 8px 8px; border-radius: 14px; background: var(--ink); }
 /* as wide for the website as ever, but painted with the dots that are seen of it (Scenery.ts) */
-.live iframe { --part: var(--dots, 1); position: absolute; left: 0; top: 0; width: calc(100% * var(--part)); height: calc(100% * var(--part)); zoom: var(--part); scale: calc(1 / var(--part)); transform-origin: 0 0; border: 0; background: #fff; }
-/* the ones that wait stand outside the box: the browser stops all drawing in what cannot be seen, but not in what is only hidden */
-.live iframe:not([data-front], [data-draws]) { visibility: hidden; translate: 400%; }
+.live iframe { --part: var(--dots, 1); position: absolute; left: 0; top: 0; width: calc(100% * var(--part)); height: calc(100% * var(--part)); zoom: var(--part); scale: calc(1 / var(--part)); transform-origin: 0 0; border: 0; }
+/* the ones that wait stand outside the box, where the browser does not let them draw. "visibility: hidden" would throw away what they have drawn, and drawing it anew was a stop of up to 270 ms on arrival */
+.live iframe:not([data-front], [data-draws]), .live-pane[data-off]:not(:has([data-draws])) iframe { translate: 400%; }
+.live[data-inside] iframe:not([data-front]) { visibility: hidden; } /* the keys of whoever is inside one do not lead into another */
 .live iframe[data-draws]:not([data-front]) { z-index: -1; } /* behind the one in front, for a second */
 .live-bar { position: absolute; z-index: 1; inset: 0 0 auto; height: 64px; padding: 0 var(--side); display: flex; align-items: center; gap: 8px; background: linear-gradient(rgb(7 12 27 / 0.92), rgb(7 12 27 / 0.7)); animation: settle 240ms var(--out); }
 .live-bar b { margin-right: auto; min-width: 0; font-size: 1.125rem; font-weight: 750; line-height: 1.15; }
 .live-bar .btn { min-height: 44px; }
 .live-bar .btn span { white-space: pre; } /* keeps the space before it */
 /* inside a website the page round it is dark */
-.top, .line, .words[data-on] { transition: opacity 180ms ease-out; }
+/* and everything that stays or changes round a website has a layer of its own for good (here, .words and .live iframe). What is painted anew waits for the graphics card, which is busy when a website comes: a name that changed its colour held the ride up for 200 ms */
+.top, .line { will-change: opacity; }
+.top, .line, .words[data-on] { transition: opacity 180ms ease-out, color 400ms ease-out; }
 body:has(.live[data-inside]) :is(.top, .words, .line) { opacity: 0; }
 
 /* nothing at this address: a shutter that stays down */
@@ -335,13 +374,13 @@ body:has(.shut) { color: var(--cream); }
 
 @media (hover: hover) and (pointer: fine) {
   .btn:not(.quiet):hover { background: #8d1738; }
-  .btn.quiet:hover, .top :is(.back, summary):hover, .shop .btn.quiet:hover, .theatre[data-set] ~ .desk .btn.quiet:hover, .desk-close:hover { background: var(--ink); color: var(--cream); }
+  .btn.quiet:hover, .top :is(.back, summary):hover, .shop .btn.quiet:hover, .desk-close:hover { background: var(--ink); color: var(--cream); }
   .theatre[data-set] ~ main .btn.quiet:hover, .theatre[data-set] ~ .top :is(.back, .hear, summary, .brand):hover, .foot .btn.quiet:hover, .shut .btn.quiet:hover, body:has(.shut) .top :is(.back, summary, .brand):hover { background: var(--cream); color: var(--ink); }
   .brand:hover { background: rgb(27 23 48 / 0.08); }
   .layers button:hover { background: var(--ink); color: var(--cream); text-decoration: none; }
   .quick li :is(a, button):hover, .quick li a:hover span { background: var(--accent); color: #fff7ea; }
-  .line a:hover { opacity: 1; }
-  .line a:hover::before { scale: 1.3; background: var(--cream); }
+  .line a:hover { opacity: 1; transition: opacity 200ms, scale 150ms var(--out); }
+  .line a:hover::before { scale: 1.3; background: var(--cream); transition: background-color 200ms, scale 200ms var(--out); }
   .thumbs button:hover { opacity: 1; box-shadow: 0 0 0 3px var(--accent); }
   .tile:hover { box-shadow: 0 0 0 4px var(--ink); }
   .tile:hover img { translate: 0 -8px; }
@@ -349,13 +388,21 @@ body:has(.shut) { color: var(--cream); }
   .next:hover strong { text-decoration: underline; text-decoration-thickness: 0.07em; text-underline-offset: 0.12em; }
   .rows a:hover { background: var(--ink); color: var(--cream); }
   .resume h5 a:hover { background: var(--accent); color: #fff7ea; box-shadow: 0 0 0 5px var(--accent); text-decoration: none; }
+  .skip:hover { background: var(--ink); color: var(--cream); }
+  p a:not(.btn, :active):hover { background: var(--ink); color: var(--cream); box-shadow: 0 0 0 4px var(--ink); text-decoration: none; }
   .foot address a:hover { background: var(--cream); color: var(--ink); box-shadow: 0 0 0 6px var(--cream); text-decoration: none; }
 }
 @media not ((max-width: 640px) or (max-aspect-ratio: 9/10)) {
+  [data-day] .walk[data-set='street']::before { opacity: 0; }
+  [data-day] .theatre[data-set='street']::after { opacity: 1; }
+  [data-day] .walk[data-set='street'] .words { color: var(--ink); }
+  [data-day] .walk[data-set='street'] .words :is(h1, h2, p) { text-shadow: 0 0 22px rgb(230 241 252 / 0.8); }
+  [data-day] .walk[data-set='street'] .words :focus-visible { outline-color: var(--ink); }
   /* beside a film the words keep to their own side */
   .walk[data-set='websites']::before { background: linear-gradient(90deg, rgb(7 12 27 / 0.86), rgb(7 12 27 / 0.6) 26%, rgb(7 12 27 / 0) 42%); }
   .walk[data-set='websites'] .words:not(:first-of-type, :last-of-type) { --column: min(480px, 28vw); --title: clamp(1.9rem, 3.3vw, 3.7rem); }
   .walk[data-set='websites'] .words p { max-width: min(36ch, 32vw); } /* clear of the tent, however large the letters are */
+  .walk[data-set='market'] .words:first-of-type { --column: min(560px, 36vw); } /* clear of the first stall */
 }
 @media (max-width: 640px), (max-aspect-ratio: 9/10) {
   .walk { --title: clamp(1.75rem, 8.4vw, 3rem); }
@@ -374,10 +421,10 @@ body:has(.shut) { color: var(--cream); }
 }
 /* No room for names along the way: a row of dots, and the one for this place is long. */
 @media (max-width: 640px), (max-aspect-ratio: 9/10), (max-height: 520px) {
-  .line { left: 0; right: 0; bottom: 6px; justify-content: center; }
+  .line { bottom: 6px; padding: 0; justify-content: center; background: none; }
   .line::before { display: none; }
   .line a { flex: 0 1 32px; min-height: 44px; padding: 0; display: grid; place-items: center; font-size: 0; opacity: 1; }
-  .line a::before, .line a[data-on]::before { position: static; width: 24px; height: 7px; border-radius: 4px; background: rgb(255 243 223 / 0.45); box-shadow: none; clip-path: inset(0 8.5px round 4px); transition: clip-path 240ms var(--out), background-color 240ms; }
+  .line a::before, .line a[data-on]::before { position: static; width: 24px; height: 7px; border-radius: 4px; background: rgb(255 243 223 / 0.45); box-shadow: none; clip-path: inset(0 8.5px round 4px); }
   .line a[data-on]::before { background: var(--cream); clip-path: inset(0 round 4px); }
 }
 @media (max-height: 520px) and (min-aspect-ratio: 9/10) {
@@ -387,6 +434,10 @@ body:has(.shut) { color: var(--cream); }
   .walk .words:nth-of-type(n) { --title: clamp(1.4rem, 8vh, 2.2rem); }
   .words p { font-size: 1rem; line-height: 1.32; }
   .words .btn, .plot input { min-height: 44px; padding-inline: 16px; }
+}
+/* The lit board in the picture of the plot stays clear of the words: beside them it begins right of the middle, and where that is too narrow the picture stands above them. */
+@media (max-width: 1360px) {
+  .foot .plot-wide { object-position: 55%; }
 }
 /* From here on in letters, not in dots: who reads large letters runs out of room sooner. */
 @media (max-width: 56.25em) {
@@ -403,8 +454,18 @@ body:has(.shut) { color: var(--cream); }
   .trio .tile:first-child img { grid-row: auto; }
   .five { grid-template-rows: auto 260px auto 170px auto 170px; }
   .rows a { grid-column: span 6; }
+  .about > img { grid-row: auto; }
+  .about .after { row-gap: 32px; }
+  .about .after > div { grid-column: 1 / -1; }
+  .after > h2 { margin-bottom: -16px; }
+  .after img { height: auto; }
   .about .resume { padding: 32px; }
   .jobs, .resume aside { grid-column: 1 / -1; }
+  .foot { --view: min(340px, 72svh); min-height: 0; padding: calc(var(--view) - 44px) var(--side) 16px; gap: 24px; }
+  .foot img { height: var(--view); }
+  .foot .plot-wide { object-position: right; }
+  .foot::before { background: linear-gradient(rgb(11 18 38 / 0) calc(var(--view) / 2), var(--night) var(--view)); }
+  .foot-say { max-width: none; }
 }
 @media (max-width: 45em) {
   .top { height: 64px; }
@@ -453,22 +514,20 @@ body:has(.shut) { color: var(--cream); }
   .rows strong { font-size: 1.125rem; }
   .rows span span { line-height: 1.3; }
   .about { row-gap: 32px; }
-  .about > img { height: auto; aspect-ratio: 4 / 3; }
   .about .resume { scroll-margin-top: 80px; margin-top: 8px; padding: 24px; row-gap: 24px; }
   .when span { width: 100%; }
-  .foot { min-height: 0; padding: 296px var(--side) 16px; gap: 24px; }
-  .foot .plot-wide { display: none; }
-  .foot .plot-tall { display: block; height: 340px; object-position: center; }
-  .foot::before { background: linear-gradient(rgb(11 18 38 / 0) 170px, var(--night) 340px); }
-  .foot-say { max-width: none; }
   .foot address :is(a:first-child, span) { margin-left: 0; width: 100%; }
+}
+@media (max-width: 440px) {
+  .foot .plot-wide { display: none; }
+  .foot .plot-tall { display: block; object-position: center; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .shutter { transition: opacity 250ms, visibility 0s 250ms; }
   .shutter[data-up] { translate: none; opacity: 0; }
   .words > *, .words:not([data-on]) > * { translate: none; }
-  :is(.btn, .brand, .back, .quick summary, .tile, .rows a, .thumbs button, .desk-close):active { scale: none; }
+  :is(a, button, summary):active { scale: none !important; }
   .desk[open], .quick ul, :is(.hear, .quick) i { animation: none; }
   .tile:hover img, .next:hover img { translate: none; }
   ::view-transition-group(*) { animation: none !important; }

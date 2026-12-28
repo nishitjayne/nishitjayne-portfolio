@@ -2,18 +2,19 @@
 import { AdditiveBlending, BufferAttribute, BufferGeometry, CircleGeometry, Color, ConeGeometry, CylinderGeometry, DoubleSide, Group, IcosahedronGeometry, Mesh, PlaneGeometry, Points, RepeatWrapping, RingGeometry, ShaderMaterial, SphereGeometry, TorusGeometry, Vector3, type Object3D, type Texture } from 'three'
 import { halo, hit, kit, sheet, turns, under } from '../scene/bits.ts'
 import { between, cat, CHARCOAL, idle, SIT, STAND, stride, walk } from '../scene/cat.ts'
-import { Kit, random, type Point } from '../scene/kit.ts'
+import { random, type Point } from '../scene/kit.ts'
 import { LAMP, rod, tube, WARM } from '../scene/parts.ts'
-import { letters, painted, print } from '../scene/print.ts'
+import { letters, print } from '../scene/print.ts'
 import { air, FILM, soft } from '../scene/soft.ts'
 import type { Frame, Thing } from '../scene/stage.ts'
 import { rickshaw } from '../scene/toys.ts'
 import { lines } from './lines.ts'
-import { GAP } from './set.ts'
+import { parked } from './parked.ts'
+import { GAP, HOME } from './set.ts'
 import { shirts } from './shirts.ts'
 import { SCREENS } from './shops.ts'
-import { ears, hiss, purr, ring } from './sound.ts'
-import { open, wind } from './weather.ts'
+import { ears, hiss, honk, kick, purr, ring, tring } from './sound.ts'
+import { open, town, wind } from './weather.ts'
 
 export type Moment = Frame & { eye: Vector3; /** where the camera stands along the street */ at: number; late: number; wide: boolean; climb: number }
 export type Mover = { objects: Object3D[]; things?: Thing[]; frame?: (m: Moment) => void }
@@ -108,13 +109,11 @@ function belt(): Mover {
 function pictures(reel: Texture, bills: Texture): Mover {
   const x = GAP * 3
   const n = 6
-  const view = (i: number, a = 0.03): [number, number, number, number] => [a, 1 - (i + 1) / n, 1 - a, 1 - i / n]
-  const screen = new Mesh(new PlaneGeometry(2.2, 1.56), soft({ picture: reel, tinted: false, glow: 0.95 }))
+  const view = (i: number): [number, number, number, number] => [0, 1 - (i + 1) / n, 1, 1 - i / n]
+  const screen = new Mesh(new PlaneGeometry(2.2, 1.375), soft({ picture: reel, tinted: false, glow: 0.95 })) // a frame of the reel is 512 by 320
   screen.position.set(x, 4.72, 0.46)
   const crop = screen.material.uniforms.crop.value as number[]
-  crop[0] = 0.88
   crop[1] = 1 / n
-  crop[2] = 0.06
   const posters = new Mesh(sheet([-1, 1].map((s) => ({ at: [x + s * 2.69, 1.58, 0.07], size: [0.5, 1.46], view: s < 0 ? [0, 0, 0.5, 1] : [0.5, 0, 1, 1] }))), soft({ picture: bills, tinted: false, glow: 0.6 }))
   const lamps: [Point, string, number][] = [[[x, 2.7, -0.6], WARM, 9]]
   const ring = new Group()
@@ -143,17 +142,17 @@ function pictures(reel: Texture, bills: Texture): Mover {
   }
 }
 
-/** The market clock, set to the time it really is in Mumbai. Wound on by half a day its hands go round once, and the light changes. */
+/** The market clock, set to the time it really is in Mumbai. Wound on by half a day its hands go round once, and night becomes day or day night. */
 function clock(): Mover {
   const at: Point = [GAP * 4, 5.3, 0.075]
   const hand = (w: number, h: number) => { const m = new Mesh(kit((k) => k.box([0, h / 2 - 0.05, 0], [w, h, 0.012], '#2b2420', { cell: 9 })), soft({ lamps: [[[at[0], at[1], 1], WARM, 2]] })); m.position.set(...at); return m }
   const [hours, minutes] = [hand(0.04, 0.25), hand(0.026, 0.36)]
-  let [ahead, goal] = [0, 0]
+  let ahead = 0
   return {
     objects: [hours, minutes],
-    things: [{ hit: hit([at[0], at[1], 0.3], [1.1, 1.1, 0.5]), label: 'Wind the clock', tap: () => { goal += 720; return wind() } }],
+    things: [{ hit: hit([at[0], at[1], 0.3], [1.1, 1.1, 0.5]), label: 'Wind the clock', tap: wind }],
     frame({ dt }) {
-      ahead += (goal - ahead) * chase(dt, 2)
+      ahead += (town.ahead - ahead) * (dt ? chase(dt, 2) : 1)
       const now = (Date.now() / 60000 + 330 + ahead) % 720 // India is 330 minutes ahead of Greenwich
       hours.rotation.z = (-now / 720) * TAU
       minutes.rotation.z = (-(now % 60) / 60) * TAU
@@ -235,7 +234,7 @@ function study(): Mover {
   const say = turns(lines.ball)
   return {
     objects: [...glass, wall, ...hung.map((h) => h.m), ball, dark],
-    things: [{ hit: hit([home.x, home.y + 0.08, home.z + 0.05], [0.62, 0.66, 0.5]), label: 'Kick the ball', tap: () => { speed.set(1.9, 4.6, -3.5); away = true; return say() } }, ...hung.map((h) => h.thing)],
+    things: [{ hit: hit([home.x, home.y + 0.08, home.z + 0.05], [0.62, 0.66, 0.5]), label: 'Kick the ball', tap: () => { speed.set(1.9, 4.6, -3.5); away = true; kick(); return say() } }, ...hung.map((h) => h.thing)],
     frame({ dt, time }) {
       for (const g of glass) g.material.uniforms.crop.value[3] = (g.position.x * 0.3 - time * 0.012) % 1
       for (const h of hung) { h.moved += dt; h.m.rotation.z = Math.sin(h.moved * 7) * 0.13 * Math.exp(-h.moved * 1.5) }
@@ -338,7 +337,7 @@ function streetCat(): Mover {
     objects: [all],
     things: [{ hit: box, label: 'Pet the cat', tap: () => { petted = 1; const said = say(); purr(said); return said } }],
     frame({ at, dt, time, wide, eye }) {
-      const goal = at + (wide ? -1.35 : -1.5)
+      const goal = at + (Math.abs(at - GAP * HOME) < 3 ? 0.2 : wide ? -1.35 : -1.5) // at the house the motorbike has its place
       if (Math.abs(goal - x) > 9) x = goal - Math.sign(goal - x) * 9 // it knows a shortcut
       const gap = goal - x
       const off = Math.abs(gap) > (speed ? 0.04 : 0.3)
@@ -376,8 +375,9 @@ function streetCat(): Mover {
 function auto(): Mover {
   const paint = soft({ both: true, lamps: [[[0, 3.4, 7], LAMP, 11], [[0, 1.6, 2.4], WARM, 3]] })
   const all = new Group()
+  all.name = 'auto'
   all.add(new Mesh(kit(rickshaw), paint))
-  all.add(halo([1.2, 0.74, 0.05], '#ffd9a0', 1.5, 0.75))
+  for (const z of [-0.31, 0.31]) all.add(halo([1.03, 0.84, z], '#ffd9a0', 1.2, 0.6))
   const box = hit([0, 0, 0], [2.8, 2, 1.5])
   const say = turns(lines.auto)
   let [x, wait, hurry] = [-99, 5, 0]
@@ -467,7 +467,7 @@ function small(): Mover {
 
 /** The board on the free plot. It carries the visitor's own shop name when there is one. */
 function board(): Mover {
-  const paint = (name: string) => print(1024, 672, (c, w, h) => {
+  const paint = (name: string) => print(1024, 672, (c, w) => {
     const say = (text: string, y: number, size: number, ink: string, weight = 800) => {
       let s = size
       c.font = `${weight} ${s}px ${letters()}`
@@ -488,7 +488,7 @@ function board(): Mover {
   return { objects: [m] }
 }
 
-/** The last picture: two towers whose windows spell it out, and fireworks. */
+/** The last picture: two towers whose windows spell it out, and fireworks. On a night to celebrate those are over the whole street. */
 function finale(): Mover {
   const font: Record<string, string[]> = {
     H: ['1...1', '1...1', '1...1', '11111', '1...1', '1...1', '1...1'], I: ['111', '.1.', '.1.', '.1.', '.1.', '.1.', '111'], R: ['1111.', '1...1', '1...1', '1111.', '1.1..', '1..1.', '1...1'],
@@ -539,11 +539,12 @@ function finale(): Mover {
   }
   const g = new BufferGeometry().setAttribute('position', new BufferAttribute(at, 3)).setAttribute('seed', new BufferAttribute(seed, 2))
   const sparks = new Points(g, new ShaderMaterial({
-    uniforms: { time: air.time, film: air.film, x: { value: GAP * 6 }, size: { value: 1 }, show: { value: 0 } },
+    uniforms: { time: air.time, film: air.film, /** where the visitor is, how high it bursts, and over how much of the street */ spot: { value: new Vector3() }, size: { value: 1 }, show: { value: 0 } },
     transparent: true, depthWrite: false, blending: AdditiveBlending,
     vertexShader: /* glsl */ `
       attribute vec2 seed;
-      uniform float time, x, size;
+      uniform float time, size;
+      uniform vec3 spot;
       varying vec3 vInk;
       varying float vFade;
       float hash(float n) { return fract(sin(n * 91.7) * 4375.5); }
@@ -551,12 +552,13 @@ function finale(): Mover {
         float turn = time / 3.4 + seed.x * .31;
         float t = fract(turn);
         float n = floor(turn) * 7. + seed.x;
-        vec3 at = vec3(x + (hash(n) - .5) * 27., 24. + hash(n + 3.) * 7., -30. - hash(n + 5.) * 8.);
+        // each has its place in the city: the visitor walks past it, and it only comes round again out of sight
+        vec3 at = vec3(mod(hash(n) * spot.z - spot.x, spot.z) - spot.z * .5 + spot.x, spot.y + hash(n + 3.) * 7., -30. - hash(n + 5.) * 8.);
         float r = (3.4 + hash(n + 8.) * 2.2) * (1. - exp(-t * 5.));
         at += position * r - vec3(0., t * t * 3.2, 0.);
         float pick = hash(n + 11.);
         vInk = pick < .3 ? vec3(1., .62, .18) : pick < .55 ? vec3(1., .28, .34) : pick < .8 ? vec3(.45, .85, 1.) : vec3(1., .92, .7);
-        vFade = smoothstep(0., .04, t) * pow(1. - t, 1.6) * (.6 + .4 * sin(time * 30. + seed.y * 60.));
+        vFade = smoothstep(0., .04, t) * pow(1. - fract(turn), 1.6) * (.6 + .4 * sin(time * 30. + seed.y * 60.));
         gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.);
         gl_PointSize = size * (.5 + seed.y) * 44. / gl_Position.w;
       }`,
@@ -574,33 +576,33 @@ function finale(): Mover {
   sparks.frustumCulled = false
   return {
     objects: [a, b, sparks],
-    frame({ climb, wide }) {
+    frame({ at, climb, wide }) {
       const x = GAP * 6 + (wide ? 1.5 : 0)
       a.position.x = x - 4.6
       b.position.x = x + 7.9
       a.on.value = b.on.value = span(0.3, 0.86, climb) * 4
-      sparks.visible = climb > 0.55
-      sparks.material.uniforms.show.value = ease(span(0.6, 1, climb))
-      sparks.material.uniforms.size.value = innerHeight * Math.min(devicePixelRatio, 2) * 0.012
+      const { show, size, spot } = sparks.material.uniforms
+      show.value = Math.max(ease(span(0.6, 1, climb)), town.party ? 1 - span(0, 0.4, air.day.value) : 0)
+      sparks.visible = show.value > 0
+      if (town.party) spot.value.set(at, 11 + 13 * climb, 52); else spot.value.set(GAP * 6, 24, 27)
+      size.value = innerHeight * Math.min(devicePixelRatio, 2) * 0.012
     },
   }
 }
 
 /** Things that stand still but have something to say. */
 function talkers(): Mover {
-  const spot = (at: Point, size: Point, label: string, list: readonly string[]): Thing => ({ hit: hit(at, size), label, tap: turns(list) })
+  const spot = (at: Point, size: Point, label: string, list: readonly string[], sound = () => {}): Thing => { const say = turns(list); return { hit: hit(at, size), label, tap: () => { sound(); return say() } } }
   return {
     objects: [],
     things: [
       { hit: hit([1.35, 7.1, -1.5], [1.2, 1.4, 1.2]), label: 'Make it rain', tap: open },
       spot([GAP - 5.8, 2.2, 0.3], [3.8, 3.4, 1.6], 'The flame tree', lines.tree),
-      spot([GAP * 3 - 5.35, 0.85, 3.75], [4, 1.6, 1.6], 'The taxi', lines.taxi),
+      spot([GAP * 3 - 5.35, 0.85, 3.75], [4, 1.6, 1.6], 'The taxi', lines.taxi, honk),
       spot([GAP * 4 - 5.5, 1.5, 0.75], [2.5, 2.6, 1.3], 'Order a vada pav', lines.vada),
-      spot([GAP * 5 - 4.55, 0.8, -0.6], [1.9, 1.3, 0.6], 'Ring the bicycle bell', lines.cycle),
+      spot([GAP * 5 + 4.62, 0.8, -0.9], [1.9, 1.3, 0.6], 'Ring the bicycle bell', lines.cycle, tring),
     ],
   }
 }
 
-export const movers = (reel: Texture, bills: Texture): Mover[] => [space(), belt(), pictures(reel, bills), clock(), study(), kite(), streetCat(), auto(), train(), small(), board(), finale(), talkers()]
-
-export const label = (text: string, w: number, h: number, ink: string, shade: string) => new Mesh(new PlaneGeometry(w, h), soft({ picture: painted(text, 512, Math.round((512 * h) / w), { ink, shade }), tinted: false, clear: true, glow: 0.6 }))
+export const movers = (reel: Texture, bills: Texture): Mover[] => [space(), belt(), pictures(reel, bills), clock(), study(), kite(), streetCat(), auto(), train(), small(), board(), finale(), talkers(), parked()]

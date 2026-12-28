@@ -76,6 +76,8 @@ export function misses(): string[] {
 
   // words in the middle of what is pressed
   for (const e of all('.btn, .top :is(.back, summary)')) {
+    const mark = getComputedStyle(e, '::after') // the arrow of a link that opens a tab of its own stands beside them, and both together are in the middle
+    const beside = mark.content === 'none' ? 0 : parseFloat(mark.width) + parseFloat(mark.borderRightWidth) + parseFloat(mark.marginLeft)
     const m = letter(e, 'H'), walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), range = document.createRange()
     for (let n; (n = walk.nextNode());) {
       range.selectNodeContents(n)
@@ -83,7 +85,7 @@ export function misses(): string[] {
       if (!t.width) continue
       const low = t.top + m.fontBoundingBoxAscent - m.actualBoundingBoxAscent / 2 - (b.top + b.height / 2)
       if (Math.abs(low) > 0.9) bad.push(`${name(e)}: the words are ${low.toFixed(1)} below the middle`)
-      if (!e.matches('.back') && Math.abs(t.left - b.left - (b.right - t.right)) > 1.5) bad.push(`${name(e)}: the words are not in the middle`)
+      if (!e.matches('.back') && Math.abs(t.left - b.left - (b.right - t.right - beside)) > 1.5) bad.push(`${name(e)}: the words are not in the middle`)
     }
   }
   return [...new Set(bad)]

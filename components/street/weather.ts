@@ -1,7 +1,8 @@
-/** The street has the real sun and the real weather of Mumbai. Opening the water tank makes it rain, or stop. */
+/** The street has the real sun and the real weather of Mumbai, and its fireworks. Opening the water tank makes it rain, or stop. */
 import { BufferAttribute, BufferGeometry, LineSegments, ShaderMaterial } from 'three'
 import type { Outside } from '../../lib/weather.ts'
 import { random } from '../scene/kit.ts'
+import { smooth } from '../scene/path.ts'
 import { air, GLSL } from '../scene/soft.ts'
 import { lines } from './lines.ts'
 
@@ -22,37 +23,54 @@ const span = (a: number, b: number, v: number) => Math.min(1, Math.max(0, (v - a
 /** What the sun's height means for the picture: how much of it is day, and how far the night has come. */
 export const lightAt = (height: number) => ({ day: span(-3, 24, height) ** 0.7, night: span(-3, -14, height) })
 
-const asked: Record<string, number> = { day: 60, gold: 7, dusk: -3, night: -30 }
-const sky = () => (typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('sky'))
-let wound = false
-let pouring: boolean | undefined // as somebody wished; before that, as it really is
-let real: Outside | null = null
-/** Asks how it is over there. No answer, or a wished-for sky in the address, and the sky stays clear. */
-export async function ask() {
-  if (sky()) return
-  real = await fetch('/weather').then((r) => r.json()).catch(() => null)
-  if (real) lines.chai[0] = `${real.degrees} degrees out, and you want hot chai.`
+const DIWALI = ['2027-10-29', '2028-10-17', '2029-11-05', '2030-10-26', '2031-11-14'] // as far ahead as I looked it up
+/** The evenings on which the whole city lets off fireworks. */
+export function feast(date = new Date()) {
+  const there = new Date(date.getTime() + 330 * 6e4).toISOString() // India is 330 minutes ahead of Greenwich
+  return /-12-31T(1[89]|2)|-01-01T/.test(there) || DIWALI.includes(there.slice(0, 10))
 }
-/** The clock on the wall can be wound on by half a day, and back. */
-export const wind = () => { wound = !wound; return wound ? 'Half a day later.' : 'And back to the real time.' }
-export const open = () => { pouring = !(pouring ?? !!real?.rain); return pouring ? 'Baarish!' : 'Okay, okay. Tap closed.' }
 
-const now = { day: 0, night: 1, rain: 0, haze: 0, cloud: 0, first: true }
-/** Moves the light and the rain towards what they should be. `on` is how far down the street the visitor is: the walk ends at night, whenever it began. */
-export function weather(dt: number, on: number) {
-  const word = sky()
-  const sun = asked[word ?? ''] ?? sunHeight()
-  const goal = lightAt(wound ? -sun || 1 : sun)
-  const k = now.first || !dt ? 1 : 1 - Math.exp(-dt * 1.6)
-  now.first = false
-  now.day += (goal.day - now.day) * k
-  now.night += (goal.night - now.night) * k
-  const slowly = 1 - Math.exp(-dt * 0.9)
-  now.rain += ((pouring === undefined ? (word === 'rain' ? 1 : (real?.rain ?? 0)) : +pouring) - now.rain) * slowly
-  now.haze += ((real?.haze ?? 0) - now.haze) * slowly
-  now.cloud += ((real?.cloud ?? 0) - now.cloud) * slowly
-  return { day: now.day * (1 - on * on * (3 - 2 * on)) * (1 - 0.45 * now.rain) * (1 - 0.25 * now.cloud), night: now.night, rain: now.rain, haze: now.haze, cloud: now.cloud }
+const asked: Record<string, number> = { day: 60, gold: 7, dusk: -3, night: -30, feast: -30 }
+/** The sky the address asks for, as in /?sky=day or /?sky=day+rain. */
+const wished = () => (typeof location === 'undefined' ? '' : new URLSearchParams(location.search).get('sky') ?? '').split(' ').filter(Boolean)
+/** How many minutes the clock was wound on, how high the sun stands since then, and whether there are fireworks tonight. */
+export const town = { ahead: 0, sun: undefined as number | undefined, party: wished().includes('feast') || feast() }
+const sun = () => town.sun ?? wished().map((sky) => asked[sky]).find(Boolean) ?? sunHeight()
+let pouring: boolean | undefined // as somebody wished; before that, as it really is
+let real = { rain: 0, haze: 0, cloud: 0 }
+/** Asks how it is over there. No answer, and the sky stays clear. */
+export async function ask() {
+  const there: Outside | null = wished()[0] ? null : await fetch('/weather').then((r) => r.json()).catch(() => null)
+  if (!there) return
+  real = there
+  lines.chai[0] = `${there.degrees} degrees, and you want hot chai.`
 }
+const is = (what: keyof typeof real) => { if (town.sun !== undefined) return 0; const sky = wished(); return sky[0] ? +sky.includes(what) : real[what] }
+/** The clock on the wall can be wound on by half a day: what looks like night becomes a clear day, and the other way round. */
+export const wind = () => {
+  const light = town.sun === undefined ? air.day.value > 0.35 : town.sun > 0
+  town.ahead += 720
+  town.sun = light ? -30 : 60
+  pouring = undefined
+  return light ? 'Half a day later. Good night.' : 'Half a day later. Here is the sun.'
+}
+/** Fireworks at once, so night falls. */
+export const celebrate = () => { town.party = true; town.sun = 60; wind() }
+export const open = () => { pouring = !(pouring ?? is('rain')); return pouring ? 'Baarish!' : 'Okay, okay. Tap closed.' }
+
+const now = { day: 0, night: 1, rain: 0, haze: 0, cloud: 0 }
+let first = true
+/** Moves the light and the rain towards what they should be. */
+export function weather(dt: number) {
+  const { day, night } = lightAt(sun())
+  const goal = { day, night, rain: +(pouring ?? is('rain')), haze: is('haze'), cloud: is('cloud') }
+  // at once on the first picture, and for whoever asked for less motion
+  for (const what of ['day', 'night', 'rain', 'haze', 'cloud'] as const) now[what] += (goal[what] - now[what]) * (first || !dt ? 1 : 1 - Math.exp(-dt * (what in real ? 0.9 : 1.6)))
+  first = false
+  return now
+}
+/** What is left of the day at a stop. The walk ends at night, whenever it began, unless somebody wound the clock: then it is as late everywhere as they wished. */
+export const dayAt = (stop: number) => now.day * (town.sun === undefined ? 1 - smooth(0, 5, stop) : 1) * (1 - 0.45 * now.rain) * (1 - 0.25 * now.cloud)
 
 /** Streaks that fall in a box round the visitor. Each knows only where it began; the graphics card does the rest. */
 export function rain() {

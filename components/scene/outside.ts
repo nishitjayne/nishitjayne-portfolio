@@ -1,6 +1,7 @@
 /** Everything beyond the pavement: the sky, the city in the haze, and the wet road that mirrors it all. */
-import { BufferAttribute, BufferGeometry, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, PerspectiveCamera, ShaderMaterial, Vector3, WebGLRenderTarget, type Camera, type Object3D, type Scene, type WebGLRenderer } from 'three'
-import { air, FINISH, GLSL, wake } from './soft.ts'
+import { BufferAttribute, BufferGeometry, Camera, DepthTexture, DoubleSide, HalfFloatType, LessEqualCompare, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, PerspectiveCamera, RedFormat, Scene, ShaderMaterial, UnsignedShortType, Vector3, WebGLRenderTarget, type Object3D, type WebGLRenderer } from 'three'
+import { PANE } from '../street/city.ts'
+import { air, FINISH, GLSL, SUNNY, wake } from './soft.ts'
 
 /** The whole sky as one triangle behind everything. */
 export function sky() {
@@ -28,15 +29,13 @@ export function sky() {
       void main() {
         vec3 d = normalize(vWay);
         vec3 c = skyAt(d);
-        // long evening clouds, lit from below by the last light
+        // long clouds that drift
         vec2 p = d.xz / (max(d.y, 0.) + .22);
         float drift = time * .0016;
         float puffs = texture2D(grain, p * vec2(.035, .085) + vec2(drift, .1)).g * .65 + texture2D(grain, p * vec2(.09, .21) + vec2(drift * 1.7, .4)).r * .35;
         puffs = smoothstep(.47, .78, puffs) * smoothstep(.02, .16, d.y) * smoothstep(.95, .3, d.y);
-        vec3 edge = mix(vec3(.42, .17, .13), vec3(.04, .042, .08), late) * (.35 + .65 * exp(-max(d.y, 0.) * 5.)) + vec3(.03, .05, .11) * (1. - late * .7);
-        edge = mix(edge, mix(vec3(1.05, 1.02, .98), vec3(.34, .38, .44), max(rain, cloud * .5)), day);
-        puffs = mix(puffs, 1., max(rain * .75, cloud * .7) * smoothstep(-.05, .2, d.y));
-        c = mix(c, edge, puffs * .62);
+        c = mix(c, puff(max(d.y, 0.)), puffs * .62);
+        puffs = max(puffs, max(rain, cloud)); // no star shines through
         vec2 q = vec2(atan(d.x, -d.z), d.y) * 58.;
         c += (star(q) + .6 * star(q * 1.7 + 9.)) * smoothstep(.10, .5, d.y) * (.12 + .88 * late) * (1. - day) * (1. - puffs) * vec3(.85, .92, 1.);
         gl_FragColor = vec4(c, 1.);
@@ -69,28 +68,64 @@ export function city(geometry: BufferGeometry) {
       varying vec3 vAt;
       varying vec3 vFace;
       varying vec4 vTint;
+      uniform vec3 sun;
       ${GLSL}
       float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       void main() {
-        vec3 c = pow(vTint.rgb, vec3(2.2)) * (.34 + .5 * max(0., vFace.y) + .3 * max(0., vFace.z * .7 - vFace.x * .4)) * mix(mix(vec3(.20, .29, .52), vec3(.045, .065, .14), late), vec3(1.35, 1.4, 1.45), day);
+        vec3 c = pow(vTint.rgb, vec3(2.2));
+        c = mix(c, max(vec3(0.), mix(vec3(dot(c, vec3(.333))), c, 1.7)) * vec3(2., 1.72, 1.42), day); // the sun brings out what paint is left on them
+        c *= (.34 + .5 * max(0., vFace.y) + .3 * max(0., vFace.z * .7 - vFace.x * .4)) * mix(mix(vec3(.20, .29, .52), vec3(.045, .065, .14), late), vec3(.85, .95, 1.15), day) + sun * .5 * max(0., dot(vFace, vec3(${SUNNY.join()})));
         if (abs(vFace.y) < .5 && vTint.a > .5 / 255.) {
-          vec2 size = vTint.a * 255. < 1.5 ? vec2(1.15, 1.45) : vec2(1.7, 1.9);
+          vec2 size = vTint.a * 255. < 1.5 ? vec2(${PANE.plaster}) : vec2(${PANE.paving});
           vec2 q = (abs(vFace.x) > .5 ? vAt.zy : vAt.xy) / size;
           vec2 id = floor(q);
           vec2 f = abs(fract(q) - .5);
+          vec2 w = fwidth(q);
+          vec2 edge = 1. - smoothstep(-w, w, f - vec2(.27, .30));
+          float pane = edge.x * edge.y;
           float turn = hash(id + floor(vTint.rg * 91.));
           float busy = mix(.20, .46, late) * (.4 + 1.2 * hash(vec2(floor(vTint.r * 211.), id.y)));
-          float on = step(turn, busy) * step(f.x, .27) * step(f.y, .30);
-          float blur = clamp(max(fwidth(q.x), fwidth(q.y)) * 1.5 - .25, 0., 1.);
+          float on = step(turn, busy) * pane;
+          float blur = clamp(max(w.x, w.y) * 1.5 - .25, 0., 1.);
           float lit = mix(on, busy * .32, blur);
           float mood = hash(id * 1.7 + 3.);
           vec3 ink = mood > .86 ? vec3(.55, .78, 1.) : mix(vec3(1., .56, .22), vec3(1., .76, .46), mood);
+          // the lamp hangs from the ceiling, a bar runs down the middle, and where nobody is home the glass is dark
+          lit *= mix((.62 + .9 * fract(q.y)) * (.25 + .75 * smoothstep(-w.x, w.x, f.x - .022)), 1., blur);
+          c *= 1. - .34 * pane * (1. - on) * (1. - blur);
           c += ink * lit * (.16 + .7 * hash(id + 7.)) * mix(.8, 1.2, late) * (1. - .94 * day);
         }
         gl_FragColor = vec4(air(c, vAt), 1.);
         ${FINISH}
       }`,
   }))
+}
+
+/**
+ * The shadows of a sunny day. The sun stands still over a street that stands still, so what is in its way is drawn once:
+ * the whole street, pushed flat along the light onto the fronts of the shops, 116 by 16 metres of it, three centimetres to a dot.
+ */
+export function shadows(shapes: BufferGeometry[]) {
+  const [left, low, wide, high, front, deep] = [-18, -3.2, 116, 16, 4.5, 13]
+  const [x, y, z] = SUNNY
+  const flat = new Matrix4().set(1 / wide, 0, -x / z / wide, -left / wide, 0, 1 / high, -y / z / high, -low / high, 0, 0, -1 / deep, front / deep, 0, 0, 0, 1)
+  air.sunward.value.copy(flat)
+  /** Draws them. */
+  return (gl: WebGLRenderer) => {
+    const long = Math.min(4096, gl.capabilities.maxTextureSize)
+    const depthTexture = new DepthTexture(long, long / 8, UnsignedShortType)
+    depthTexture.compareFunction = LessEqualCompare
+    depthTexture.minFilter = depthTexture.magFilter = LinearFilter
+    const picture = new WebGLRenderTarget(long, long / 8, { format: RedFormat, depthTexture })
+    const eye = new Camera()
+    eye.projectionMatrix.makeScale(2, 2, 2).setPosition(-1, -1, -1).multiply(flat)
+    const ink = new ShaderMaterial({ side: DoubleSide, vertexShader: 'void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'void main() { gl_FragColor = vec4(0.); }' })
+    gl.setRenderTarget(picture)
+    gl.render(new Scene().add(...shapes.map((shape) => new Mesh(shape, ink))), eye)
+    gl.setRenderTarget(null)
+    ink.dispose()
+    air.shade.value = depthTexture
+  }
 }
 
 /** The road after rain: dark asphalt, puddles, and the whole street upside down in it. */
@@ -144,8 +179,7 @@ export function wetRoad(geometry: BufferGeometry, glossy = 0) {
           sum += w;
         }
         deep /= sum;
-        float slope = max(v.y, 0.);
-        float shine = mix(.08, 1., pow(1. - slope, mix(4.6, 2.8, puddle))) * mix(.72, 1., puddle);
+        float shine = mix(.08, 1., pow(1. - clamp(v.y, 0., 1.), mix(4.6, 2.8, puddle))) * mix(.72, 1., puddle);
         vec3 ground = vTint * (.55 + .8 * fine.r * mid.r * 1.6) * mix(1., .35, puddle) * (vLight.rgb * spot(vAt.x) + vLight.a * sky);
         vec3 c = ground + deep * shine;
         gl_FragColor = vec4(air(c, vAt), 1.);

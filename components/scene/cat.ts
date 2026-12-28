@@ -8,7 +8,7 @@ import { flatten } from './light.ts'
 import { soft, type Look } from './soft.ts'
 
 type Flat = [x: number, y: number]
-export type Coat = [fur: string, stripes: string, /** chest, muzzle and paws */ pale: string]
+type Coat = [fur: string, stripes: string, /** chest, muzzle and paws */ pale: string]
 export const CHARCOAL: Coat = ['#3b3c46', '#2b2c34', '#efe9de']
 export const GINGER: Coat = ['#c07a3e', '#8f4f22', '#f3e6d2']
 export const SILVER: Coat = ['#a3a2a4', '#6d6c72', '#f0eeea']
@@ -68,7 +68,7 @@ export function wear(file: Uint8Array) {
 export const fetchCat = async () => grown ?? wear(await flatten(await (await fetch('/light/cat.gz')).arrayBuffer()))
 
 /** Everything that can bend, as plain numbers, so two poses can be mixed. Angles are in radians, up is more. */
-export type Pose = {
+type Pose = {
   /** where the hips are, next to standing, and how they and the back are tipped */
   hips: [x: number, y: number, tip: number]
   back: number

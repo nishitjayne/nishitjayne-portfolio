@@ -16,12 +16,11 @@ import { LAMP_MAX, SKY_MAX, corners, pack } from '../components/scene/light.ts'
 import { Kit, type Lamp, type Pieces, type Point } from '../components/scene/kit.ts'
 import { baked } from './cat.ts'
 
-Kit.stops = true
-
 const SETS: Record<string, () => Promise<{ default: () => Pieces }>> = {
   street: () => import('../components/street/set.ts'),
   market: () => import('../components/market/set.ts'),
   websites: () => import('../components/websites/set.ts'),
+  games: () => import('../components/games/set.ts'),
 }
 
 /** Numbers that every helper can read without a copy of its own. */
@@ -93,13 +92,13 @@ function tree(solid: Float32Array) {
 }
 
 type Job = {
-  at: Float32Array; face: Float32Array; solid: Float32Array; shade: Float32Array; order: Int32Array; box: Float32Array; next: Int32Array
+  at: Float32Array; face: Float32Array; /** from each corner to the middle of the triangles that meet in it */ into: Float32Array; solid: Float32Array; shade: Float32Array; order: Int32Array; box: Float32Array; next: Int32Array
   lamps: Lamp[]; samples: number; turn: Int32Array; out: Float32Array
 }
 
 /** One helper: takes a hundred corners at a time until there are none left. The loops are written out plainly, for speed. */
 function help(job: Job) {
-  const { at, face, solid, shade, order, box, next, samples, turn, out } = job
+  const { at, face, into, solid, shade, order, box, next, samples, turn, out } = job
   const lamps = job.lamps.map((l) => {
     const c = new Color(l.color)
     const a = l.across && new Vector3(...l.across)
@@ -207,6 +206,58 @@ function help(job: Job) {
     red = l.red * g; green = l.green * g; blue = l.blue * g
   }
   const [here, there] = [none(), none()]
+  /** Works out the light on a corner, or on a spot so far along its way to the middle of its triangles. False when the rays find none there. One in a thousand slips out past an edge even of a closed box, so a few do not count. */
+  const gather = (i: number, way: number, samples: number) => {
+    const nx = face[i * 3], ny = face[i * 3 + 1], nz = face[i * 3 + 2]
+    const vx = at[i * 3] + into[i * 3] * way + nx * 0.006, vy = at[i * 3 + 1] + into[i * 3 + 1] * way + ny * 0.006, vz = at[i * 3 + 2] + into[i * 3 + 2] * way + nz * 0.006
+    let sumR = 0, sumG = 0, sumB = 0, sumSky = 0, found = 0
+    /** No single ray may outshine the rest: a speck. All three colours give way alike, or orange beside its lamp turns yellow. */
+    const add = (r: number, g: number, b: number, most: number) => { const k = Math.min(1, most / Math.max(r, g, b, 1e-9)); sumR += r * k; sumG += g * k; sumB += b * k }
+    const r1 = rnd(), r2 = rnd()
+    look(vx, vy, vz, here)
+    for (let s = 0; s < samples; s++) {
+      lampLight(vx, vy, vz, nx, ny, nz, here)
+      add(red, green, blue, 40)
+      let lit = red + green + blue > 0
+      let x = vx, y = vy, z = vz, ax = nx, ay = ny, az = nz, passR = 1, passG = 1, passB = 1
+      for (let bounce = 0; bounce < 4; bounce++) {
+        // the first step is spread evenly over the half ball, which is what keeps the result smooth
+        const u = bounce ? rnd() : (r1 + (s + 0.5) / samples) % 1
+        const v = bounce ? rnd() : (r2 + s * 0.6180339887) % 1
+        const r = Math.sqrt(u), round = v * 6.2831853, h = Math.sqrt(1 - u)
+        const sign = az >= 0 ? 1 : -1
+        const a = -1 / (sign + az), b = ax * ay * a
+        const p = r * Math.cos(round), q = r * Math.sin(round)
+        const dx = (1 + sign * ax * ax * a) * p + b * q + ax * h
+        const dy = sign * b * p + (sign + ay * ay * a) * q + ay * h
+        const dz = -sign * ax * p - ay * q + az * h
+        shoot(x, y, z, dx, dy, dz, 200, false)
+        if (hit < 0) {
+          // open sky: brighter above and behind the visitor than along the ground
+          sumSky += (dy < -0.02 ? 0.05 : 0.62 + 0.62 * Math.max(0, -0.42 * dx + 0.55 * dy + 0.72 * dz)) * (passR * 0.3 + passG * 0.5 + passB * 0.2)
+          lit ||= dy > -0.02
+          break
+        }
+        const t = hit * 9
+        ax = tri[t + 4] * tri[t + 8] - tri[t + 5] * tri[t + 7]
+        ay = tri[t + 5] * tri[t + 6] - tri[t + 3] * tri[t + 8]
+        az = tri[t + 3] * tri[t + 7] - tri[t + 4] * tri[t + 6]
+        const len = (Math.sqrt(ax * ax + ay * ay + az * az) || 1) * (ax * dx + ay * dy + az * dz > 0 ? -1 : 1)
+        ax /= len; ay /= len; az /= len
+        x += dx * far + ax * 0.004; y += dy * far + ay * 0.004; z += dz * far + az * 0.004
+        const own = order[hit] * 3
+        passR *= shade[own]; passG *= shade[own + 1]; passB *= shade[own + 2]
+        if (passR + passG + passB < 0.02) break
+        look(x, y, z, there)
+        lampLight(x, y, z, ax, ay, az, there)
+        add(red * passR, green * passG, blue * passB, 12)
+        lit ||= red + green + blue > 0
+      }
+      if (lit) found++
+    }
+    out[i * 4] = sumR / samples; out[i * 4 + 1] = sumG / samples; out[i * 4 + 2] = sumB / samples; out[i * 4 + 3] = sumSky / samples
+    return found > samples * 0.02
+  }
   const count = at.length / 3
   for (;;) {
     const from = Atomics.add(turn, 0, 100)
@@ -214,73 +265,42 @@ function help(job: Job) {
     for (let i = from, end = Math.min(count, from + 100); i < end; i++) {
       seed = (i * 7919 + 13) | 1
       for (let w = 0; w < 8; w++) rnd()
-      const nx = face[i * 3], ny = face[i * 3 + 1], nz = face[i * 3 + 2]
-      const vx = at[i * 3] + nx * 0.006, vy = at[i * 3 + 1] + ny * 0.006, vz = at[i * 3 + 2] + nz * 0.006
-      let sumR = 0, sumG = 0, sumB = 0, sumSky = 0
-      const r1 = rnd(), r2 = rnd()
-      look(vx, vy, vz, here)
-      for (let s = 0; s < samples; s++) {
-        lampLight(vx, vy, vz, nx, ny, nz, here)
-        sumR += Math.min(red, 40); sumG += Math.min(green, 40); sumB += Math.min(blue, 40)
-        let x = vx, y = vy, z = vz, ax = nx, ay = ny, az = nz, passR = 1, passG = 1, passB = 1
-        for (let bounce = 0; bounce < 4; bounce++) {
-          // the first step is spread evenly over the half ball, which is what keeps the result smooth
-          const u = bounce ? rnd() : (r1 + (s + 0.5) / samples) % 1
-          const v = bounce ? rnd() : (r2 + s * 0.6180339887) % 1
-          const r = Math.sqrt(u), round = v * 6.2831853, h = Math.sqrt(1 - u)
-          const sign = az >= 0 ? 1 : -1
-          const a = -1 / (sign + az), b = ax * ay * a
-          const p = r * Math.cos(round), q = r * Math.sin(round)
-          const dx = (1 + sign * ax * ax * a) * p + b * q + ax * h
-          const dy = sign * b * p + (sign + ay * ay * a) * q + ay * h
-          const dz = -sign * ax * p - ay * q + az * h
-          shoot(x, y, z, dx, dy, dz, 200, false)
-          if (hit < 0) {
-            // open sky: brighter above and behind the visitor than along the ground
-            sumSky += (dy < -0.02 ? 0.05 : 0.62 + 0.62 * Math.max(0, -0.42 * dx + 0.55 * dy + 0.72 * dz)) * (passR * 0.3 + passG * 0.5 + passB * 0.2)
-            break
-          }
-          const t = hit * 9
-          ax = tri[t + 4] * tri[t + 8] - tri[t + 5] * tri[t + 7]
-          ay = tri[t + 5] * tri[t + 6] - tri[t + 3] * tri[t + 8]
-          az = tri[t + 3] * tri[t + 7] - tri[t + 4] * tri[t + 6]
-          const len = (Math.sqrt(ax * ax + ay * ay + az * az) || 1) * (ax * dx + ay * dy + az * dz > 0 ? -1 : 1)
-          ax /= len; ay /= len; az /= len
-          x += dx * far + ax * 0.004; y += dy * far + ay * 0.004; z += dz * far + az * 0.004
-          const own = order[hit] * 3
-          passR *= shade[own]; passG *= shade[own + 1]; passB *= shade[own + 2]
-          if (passR + passG + passB < 0.02) break
-          look(x, y, z, there)
-          lampLight(x, y, z, ax, ay, az, there)
-          sumR += Math.min(red * passR, 12); sumG += Math.min(green * passG, 12); sumB += Math.min(blue * passB, 12)
-        }
-      }
-      out[i * 4] = sumR / samples; out[i * 4 + 1] = sumG / samples; out[i * 4 + 2] = sumB / samples; out[i * 4 + 3] = sumSky / samples
+      // no light falls on a corner that is buried in something else, and a post with both its ends in a rail would be black all over: it borrows the light of the first free spot
+      if (gather(i, 0, samples)) continue
+      if (![0.06, 0.15, 0.3, 0.6, 1].some((way) => gather(i, way, 32) && gather(i, way, samples))) out[i * 4] = -1
     }
   }
 }
 
-function write(name: string, flat: Uint8Array) {
+function write(name: string, flat: Uint8Array, rays = 0) {
   const file = gzipSync(flat, { level: 9 })
+  file.writeUInt32LE(rays, 4) // gzip has room for a date here that nobody reads. It says how finely the light was worked out
   mkdirSync('public/light', { recursive: true })
   writeFileSync(`public/light/${name}.gz`, file)
   return file
 }
 
-async function bake(name: string, samples: number) {
-  const began = performance.now()
-  const pieces = (await SETS[name]()).default()
+/** The light on every corner of these pieces: four numbers for each, how bright the lamps are there in red, green and blue, and how bright the sky. */
+export async function shine(pieces: Pieces, samples: number) {
   const count = corners(pieces)
   const [at, face, solid, shade]: number[][] = [[], [], [], []]
+  const [into, meet] = [new Float64Array(count * 3), new Uint8Array(count)]
+  const index: number[] = []
   const lamps: Lamp[] = []
   const v = new Vector3()
   for (const kit of Object.values(pieces) as Kit[]) {
     const m = kit.where
+    const first = at.length / 3
     for (let i = 0; i < kit.at.length; i += 3) {
       v.set(kit.at[i], kit.at[i + 1], kit.at[i + 2]).applyMatrix4(m)
       at.push(v.x, v.y, v.z)
       v.set(kit.face[i], kit.face[i + 1], kit.face[i + 2]).transformDirection(m)
       face.push(v.x, v.y, v.z)
+    }
+    for (let t = 0; t < kit.index.length; t += 3) {
+      const three = [0, 1, 2].map((n) => first + kit.index[t + n])
+      index.push(...three)
+      for (const i of three) { meet[i]++; for (let a = 0; a < 3; a++) into[i * 3 + a] += (at[three[0] * 3 + a] + at[three[1] * 3 + a] + at[three[2] * 3 + a]) / 3 - at[i * 3 + a] }
     }
     for (let i = 0; i < kit.solid.length; i += 3) { v.set(kit.solid[i], kit.solid[i + 1], kit.solid[i + 2]).applyMatrix4(m); solid.push(v.x, v.y, v.z) }
     for (const s of kit.shade) shade.push(s)
@@ -290,21 +310,36 @@ async function bake(name: string, samples: number) {
   if (!solid.length) throw new Error('nothing in this set stops light')
   const triangles = floats(solid)
   const out = new Float32Array(new SharedArrayBuffer(count * 16))
-  const job: Job = { at: floats(at), face: floats(face), solid: triangles, shade: floats(shade), ...tree(triangles), lamps, samples, turn: new Int32Array(new SharedArrayBuffer(4)), out }
+  const job: Job = { at: floats(at), face: floats(face), into: floats(into.map((far, i) => far / (meet[Math.floor(i / 3)] || 1))), solid: triangles, shade: floats(shade), ...tree(triangles), lamps, samples, turn: new Int32Array(new SharedArrayBuffer(4)), out }
   await Promise.all(Array.from({ length: Math.max(1, availableParallelism() - 3) }, () => new Promise<void>((done, fail) => {
     new Worker(new URL(import.meta.url), { workerData: job }).on('message', () => done()).on('error', fail)
   })))
+  // a corner of the floor in the middle of what stands on it has no free spot near by, and would pull the floor beside it into the dark: the foot of a wall sees half of what the open floor sees
+  const buried = new Map<number, number[]>()
+  index.forEach((i, n) => { if (out[i * 4] < 0) buried.set(i, (buried.get(i) ?? []).concat(index.slice(n - (n % 3), n - (n % 3) + 3).filter((o) => out[o * 4] >= 0))) })
+  const half = [...buried].map(([i, lit]) => [i, [0, 1, 2, 3].map((c) => lit.reduce((sum, o) => sum + out[o * 4 + c], 0) / (lit.length * 2 || 1))] as const)
+  for (const [i, light] of half) out.set(light, i * 4)
   const flat = new Uint8Array(count * 4)
-  for (let i = 0; i < flat.length; i++) flat[i] = Math.round(Math.sqrt(Math.min(1, out[i] / (i % 4 === 3 ? SKY_MAX : LAMP_MAX))) * 255)
-  const file = write(name, pack(flat))
-  console.log(`${name}: ${count} corners, ${solid.length / 9} triangles, ${lamps.length} lamps, ${samples} rays each, ${Math.round(file.length / 1024)} KB, ${((performance.now() - began) / 1000).toFixed(1)} s`)
+  for (let i = 0; i < flat.length; i++) {
+    const most = i % 4 === 3 ? Math.max(SKY_MAX, out[i]) : Math.max(LAMP_MAX, ...out.subarray(i - (i % 4), i - (i % 4) + 3)) // too bright to store? Then all three colours give way alike
+    flat[i] = Math.round(Math.sqrt(out[i] / most) * 255)
+  }
+  return { flat, triangles: solid.length / 9, lamps: lamps.length }
 }
 
-if (isMainThread) {
+async function bake(name: string, samples: number) {
+  const began = performance.now()
+  const { flat, triangles, lamps } = await shine((await SETS[name]()).default(), samples)
+  const file = write(name, pack(flat), samples)
+  console.log(`${name}: ${flat.length / 4} corners, ${triangles} triangles, ${lamps} lamps, ${samples} rays each, ${Math.round(file.length / 1024)} KB, ${((performance.now() - began) / 1000).toFixed(1)} s`)
+}
+
+if (!isMainThread) {
+  help(workerData)
+  parentPort!.postMessage('done')
+} else if (import.meta.main) {
+  Kit.stops = true
   const [which, samples] = process.argv.slice(2)
   if (!which || which === 'cat') write('cat', baked())
   for (const name of which ? [which].filter((n) => n in SETS) : Object.keys(SETS)) await bake(name, Number(samples ?? 1024))
-} else {
-  help(workerData)
-  parentPort!.postMessage('done')
 }

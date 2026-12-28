@@ -17,7 +17,7 @@ export default function Market() {
       <Facts of={facts.list('/mall', 'Six stalls', stalls)} />
       <Words from={0} to={0.45}>
         <h1>Small ideas, six stalls.</h1>
-        <p>Things I built to learn something. Press whatever looks like it does something.</p>
+        <p>Things I built to learn something. Every stall has something to press.</p>
         <div className="ways"><a className="btn" href={`#${stalls[0].slug}`}>Look around</a></div>
       </Words>
       {stalls.map((s, i) => (
@@ -32,10 +32,10 @@ export default function Market() {
       ))}
       <Words from={LENGTH - 0.45} to={LENGTH + 1}>
         <h2>Which one is close to yours?</h2>
-        <p>If one of these is near something you need, tell me where it hurts.</p>
+        <p>Tell me what it should do for you, and we start from there.</p>
         <div className="ways">
           <a className="btn" href={`mailto:${EMAIL}?subject=${encodeURIComponent('Something like your stall')}`}>Email me</a>
-          <Link className="btn quiet" href="/#market">Back to the street</Link>
+          <Link className="btn quiet" href="/websites">Website Mall</Link>
         </div>
       </Words>
     </Walk>

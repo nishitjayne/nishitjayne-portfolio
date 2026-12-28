@@ -1,10 +1,10 @@
 /** The stall market: an old iron market hall with a glass roof, six stalls in a row, and spices, crates and fruit between them. */
-import { CircleGeometry, ConeGeometry, CylinderGeometry, ExtrudeGeometry, Shape, SphereGeometry, TorusGeometry } from 'three'
+import { CircleGeometry, ConeGeometry, CylinderGeometry, ExtrudeGeometry, Shape, ShapeGeometry, SphereGeometry, TorusGeometry } from 'three'
 import { Kit, random, type Pieces } from '../scene/kit.ts'
 import { awning, bulbs, gooseneck, LAMP, plant, rod, tube, WARM } from '../scene/parts.ts'
 import { APART, STALLS } from './plan.ts'
 
-const [wood, dark, iron, brass, cream] = ['#8a5f3c', '#4a3322', '#26433f', '#c79a4f', '#f0e0bd']
+const [wood, dark, iron, brass, cream, stone] = ['#8a5f3c', '#4a3322', '#26433f', '#c79a4f', '#f0e0bd', '#8d7a68']
 
 /** What each stall is painted: planks, awning, name board. */
 export const paints = [
@@ -118,63 +118,115 @@ const goods: ((k: Kit) => void)[] = [
   },
 ]
 
-function hall() {
-  const k = new Kit()
+/** An iron arch: two hoops and the bars between them. */
+function hoops(k: Kit, r: number, flat: number, bars: number) {
+  k.put(new TorusGeometry(r, 0.075, 6, 40, Math.PI), iron, { of: 'metal', scale: [1, flat, 1] })
+  k.put(new TorusGeometry(r - 0.4, 0.04, 6, 36, Math.PI), iron, { of: 'metal', scale: [1, flat, 1], ghost: true })
+  for (let b = 1; b < bars; b++) {
+    const a = (b * Math.PI) / bars
+    const [c, s] = [Math.cos(a), Math.sin(a) * flat]
+    rod(k, [c * (r - 0.4), s * (r - 0.4), 0], [c * r, s * r, 0], 0.022, iron)
+  }
+}
+
+/** The hall is eight bays long. Halfway between its long walls the roof is highest, and the lamps hang there. */
+const [FROM, TO, MIDDLE, HALF] = [-1.5 * APART, (STALLS + 0.5) * APART, 3, 10.4]
+
+/** One long side: arched windows with the night behind them, shut stalls below, and its half of the glass roof. */
+function side(k: Kit, glass: string, lamps: number[]) {
   const rnd = random(19)
-  const [from, to] = [-20, APART * (STALLS - 1) + 20]
-  // the floor: worn stone, and a drain that runs along in front of the stalls
-  k.box([(from + to) / 2, -0.05, 1.2], [to - from, 0.1, 17], '#7a6e62', { of: 'paving', faces: 't', cell: 0.8 })
-  k.box([(from + to) / 2, 0.005, 2.7], [to - from, 0.02, 0.16], '#2c2a2b', { of: 'metal', faces: 't', cell: 0.6, ghost: true })
-  // iron columns, arches between them, and the glass roof
   for (let i = -1; i <= STALLS; i++) {
-    const x = APART * (i - 0.5)
-    k.inside({ at: [x, 0, -2.5] }, () => {
-      k.box([0, 0.25, 0], [0.6, 0.5, 0.6], '#5d564f', { of: 'plaster' })
-      k.put(tube(0.2, 0.3, 14, 0.14), iron, { at: [0, 0.64, 0], of: 'metal' })
-      k.put(new CylinderGeometry(0.11, 0.13, 4.0, 14, 9), iron, { at: [0, 2.75, 0], of: 'metal' })
-      for (const y of [1.0, 4.5, 4.86]) k.put(new TorusGeometry(0.15, 0.035, 6, 16), brass, { at: [0, y, 0], turn: [Math.PI / 2, 0, 0], of: 'metal', ghost: true })
-      k.put(tube(0.12, 0.34, 14, 0.24), iron, { at: [0, 4.92, 0], of: 'metal' })
-      k.box([0, 5.14, 0], [0.56, 0.1, 0.56], iron, { of: 'metal' })
-      k.box([0, 6.9, 0], [0.2, 3.5, 0.2], iron, { of: 'metal', cell: 0.5 })
-    })
-    if (i === STALLS) continue
-    const mid = x + APART / 2
-    k.put(new TorusGeometry(APART / 2 - 0.16, 0.075, 6, 40, Math.PI), iron, { at: [mid, 5.1, -2.5], of: 'metal', scale: [1, 0.66, 1] })
-    k.put(new TorusGeometry(APART / 2 - 0.56, 0.04, 6, 36, Math.PI), iron, { at: [mid, 5.1, -2.5], of: 'metal', scale: [1, 0.66, 1], ghost: true })
-    for (let r = 1; r < 20; r++) {
-      const a = (r * Math.PI) / 20
-      const [c, s] = [Math.cos(a), Math.sin(a) * 0.66]
-      rod(k, [mid + c * (APART / 2 - 0.56), 5.1 + s * (APART / 2 - 0.56), -2.5], [mid + c * (APART / 2 - 0.16), 5.1 + s * (APART / 2 - 0.16), -2.5], 0.022, iron)
-    }
-    // enamel lamps on long rods
-    k.inside({ at: [mid, 0, 3.0] }, () => {
-      rod(k, [0, 9.4, 0], [0, 6.72, 0], 0.014, '#1b1c20')
-      k.put(new ConeGeometry(0.46, 0.3, 20, 1, true), iron, { at: [0, 6.62, 0], of: 'metal' })
-      k.put(new SphereGeometry(0.13, 12, 9), '#ffd9a0', { at: [0, 6.48, 0], of: 'glow', ghost: true })
-      k.lamp({ at: [0, 6.3, 0], color: LAMP, power: 52, r: 0.16 })
-    })
-    // the wall at the back: arched windows with the night behind them, and shut stalls below
+    const mid = APART * i
     k.box([mid, 4.4, -7.4], [APART, 8.8, 0.2], '#5a4a44', { of: 'plaster', faces: 'f', cell: 0.8 })
     for (const w of [-1, 1]) {
       const at = mid + w * APART * 0.25
       k.box([at, 4.9, -7.28], [1.9, 2.0, 0.04], '#2b4a86', { of: 'glow', faces: 'f', cell: 2, ghost: true, fall: 0.45 })
       k.put(new CircleGeometry(0.95, 20, 0, Math.PI), '#2b4a86', { at: [at, 5.9, -7.26], of: 'glow', ghost: true })
-      k.put(new TorusGeometry(1.02, 0.11, 6, 22, Math.PI), '#8d7a68', { at: [at, 5.9, -7.2], of: 'plaster' })
-      for (const s of [-1, 1]) k.box([at + s * 1.02, 4.9, -7.2], [0.2, 2.0, 0.2], '#8d7a68', { of: 'plaster', cell: 0.7 })
+      k.put(new TorusGeometry(1.02, 0.11, 6, 22, Math.PI), stone, { at: [at, 5.9, -7.2], of: 'plaster' })
+      for (const s of [-1, 1]) k.box([at + s * 1.02, 4.9, -7.2], [0.2, 2.0, 0.2], stone, { of: 'plaster', cell: 0.7 })
       for (const s of [-0.32, 0.32]) k.box([at + s, 5.3, -7.2], [0.05, 2.9, 0.05], '#1d2a33', { of: 'metal', cell: 3, ghost: true })
       k.box([at, 5.9, -7.2], [2.0, 0.06, 0.05], '#1d2a33', { of: 'metal', cell: 3, ghost: true })
       k.box([at, 1.5, -6.9], [3.3, 3.0, 0.7], ['#4d6a78', '#7a4438', '#5a6a44', '#6b5273'][Math.floor(rnd() * 4)], { of: 'wood', cell: 0.6, faces: 'flr' })
       for (let r = 0; r < 13; r++) k.box([at, 0.35 + r * 0.18, -6.52], [2.8, 0.03, 0.05], '#1f2430', { cell: 3, faces: 'ft', ghost: true })
       k.box([at, 3.1, -6.6], [3.5, 0.3, 1.3], '#3b2c26', { of: 'wood', cell: 0.6 })
     }
-    if (i % 2) { k.put(new SphereGeometry(0.1, 10, 8), '#ffd9a0', { at: [mid, 3.6, -5.6], of: 'glow', ghost: true }); k.lamp({ at: [mid, 3.4, -5.4], color: LAMP, power: 16, r: 0.12 }) }
-    bulbs(k, [x + 0.1, 5.5, 1.5], [x + APART - 0.1, 5.5, 1.5], 0.55, 17, { power: 0.25 })
   }
-  // the roof: ribs, glass between them with the last blue of the evening
-  for (let x = from; x < to; x += 2.1) {
-    k.box([x, 9.2, -4.2], [0.12, 0.16, 7.2], iron, { of: 'metal', turn: [-0.24, 0, 0], cell: 1.4, ghost: true })
-    k.box([x + 1.05, 9.32, -4.2], [1.96, 0.02, 7.2], '#22386b', { of: 'glow', faces: 'b', turn: [-0.24, 0, 0], cell: 4, ghost: true })
+  for (const i of lamps) k.inside({ at: [APART * i, 4.0, -7.3], scale: 2.4 }, () => gooseneck(k, 0, 0, 0, 16))
+  // the roof: ribs from the wall up to the ridge, long bars under them, and glass with the last blue of the evening
+  k.inside({ at: [0, 9.68, MIDDLE - HALF / 2], turn: [-0.24, 0, 0] }, () => {
+    for (let x = FROM; x < TO; x += 2.2) {
+      k.box([x, -0.12, 0], [0.12, 0.16, 10.9], iron, { of: 'metal', faces: 'lrb', cell: 1.4, ghost: true })
+      k.box([x + 1.1, 0, 0], [2.2, 0.02, 10.9], glass, { of: 'glow', faces: 'b', cell: 3, ghost: true, fall: 0.5 })
+    }
+    for (const z of [-2.7, 0, 2.7]) k.box([(FROM + TO) / 2, -0.22, z], [TO - FROM, 0.08, 0.1], iron, { of: 'metal', faces: 'fkb', cell: 2.2, ghost: true })
+  })
+}
+
+/** A gable end: a fan window as wide as the aisle, and the gate under it, with the lights of the street outside. */
+function end(k: Kit) {
+  const top = new Shape().moveTo(-HALF, 0).lineTo(HALF, 0).lineTo(0, 2.6)
+  k.box([0, 4.25, 0], [HALF * 2, 8.5, 0.2], '#5a4a44', { of: 'plaster', faces: 'f', cell: 0.8 })
+  k.put(new ShapeGeometry(top), '#5a4a44', { at: [0, 8.5, 0.1], of: 'plaster' })
+  k.put(new CircleGeometry(4.3, 32, 0, Math.PI), '#3a62ad', { at: [0, 4.7, 0.12], of: 'glow', ghost: true })
+  k.put(new TorusGeometry(4.45, 0.2, 6, 36, Math.PI), stone, { at: [0, 4.7, 0.16], of: 'plaster' })
+  k.box([0, 4.6, 0.2], [9.4, 0.26, 0.4], stone, { of: 'plaster', cell: 0.8 })
+  k.put(new TorusGeometry(2.5, 0.06, 4, 24, Math.PI), '#1d2a33', { at: [0, 4.7, 0.18], of: 'metal', ghost: true })
+  for (let r = 1; r < 8; r++) { const [c, s] = [Math.cos((r * Math.PI) / 8), Math.sin((r * Math.PI) / 8)]; rod(k, [c * 0.8, 4.7 + s * 0.8, 0.18], [c * 4.3, 4.7 + s * 4.3, 0.18], 0.06, '#1d2a33') }
+  k.box([0, 1.75, 0.12], [3.0, 3.5, 0.04], '#b8661f', { of: 'glow', faces: 'f', cell: 1, ghost: true, fall: 0.35 })
+  for (let b = -4; b <= 4; b++) rod(k, [b * 0.33, 0, 0.2], [b * 0.33, 3.5, 0.2], 0.035, '#1d2a33')
+  for (const y of [0.3, 1.9, 3.2]) k.box([0, y, 0.2], [3.0, 0.1, 0.05], '#1d2a33', { of: 'metal', cell: 3, ghost: true })
+  for (const s of [-1, 1]) {
+    k.box([s * 1.65, 1.8, 0.2], [0.3, 3.6, 0.4], stone, { of: 'plaster', cell: 0.6 })
+    k.box([s * 5.6, 1.5, 0.4], [4.2, 3.0, 0.7], s < 0 ? '#4d6a78' : '#7a4438', { of: 'wood', cell: 0.6, faces: 'flr' })
+    k.put(new SphereGeometry(0.12, 10, 8), '#ffd9a0', { at: [s * 2.3, 3.5, 0.6], of: 'glow', ghost: true })
+    k.lamp({ at: [s * 2.3, 3.4, 0.8], color: LAMP, power: 14, r: 0.14 })
   }
+  k.box([0, 3.65, 0.2], [3.6, 0.3, 0.4], stone, { of: 'plaster', cell: 0.6 })
+  k.lamp({ at: [0, 1.75, 0.2], color: WARM, power: 20, across: [2.8, 0, 0], up: [0, 3.3, 0] })
+}
+
+function hall() {
+  const k = new Kit()
+  const [mid, long] = [(FROM + TO) / 2, TO - FROM]
+  // the floor: worn stone, and a drain that runs along in front of the stalls
+  k.box([mid, -0.05, MIDDLE], [long, 0.1, HALF * 2], '#7a6e62', { of: 'paving', faces: 't', cell: 0.8 })
+  k.box([mid, 0.005, 2.7], [long, 0.02, 0.16], '#2c2a2b', { of: 'metal', faces: 't', cell: 0.6, ghost: true })
+  // iron columns, and an arch from each to the next
+  for (let i = 0; i <= STALLS; i++) k.inside({ at: [APART * (i - 0.5), 0, -2.5] }, () => {
+    k.box([0, 0.25, 0], [0.6, 0.5, 0.6], '#5d564f', { of: 'plaster' })
+    k.put(tube(0.2, 0.3, 14, 0.14), iron, { at: [0, 0.64, 0], of: 'metal' })
+    k.put(new CylinderGeometry(0.11, 0.13, 4.0, 14, 9), iron, { at: [0, 2.75, 0], of: 'metal' })
+    for (const y of [1.0, 4.5, 4.86]) k.put(new TorusGeometry(0.15, 0.035, 6, 16), brass, { at: [0, y, 0], turn: [Math.PI / 2, 0, 0], of: 'metal', ghost: true })
+    k.put(tube(0.12, 0.34, 14, 0.24), iron, { at: [0, 4.92, 0], of: 'metal' })
+    k.box([0, 5.14, 0], [0.56, 0.1, 0.56], iron, { of: 'metal' })
+    k.box([0, 7.3, 0], [0.2, 4.3, 0.2], iron, { of: 'metal', cell: 0.5 })
+  })
+  for (let i = -1; i <= STALLS; i++) {
+    k.inside({ at: [APART * i, 5.1, -2.5] }, () => hoops(k, APART / 2 - 0.16, 0.66, 20))
+    // enamel lamps on long rods, straight down from the ridge
+    k.inside({ at: [APART * i, 0, MIDDLE] }, () => {
+      rod(k, [0, 10.9, 0], [0, 6.72, 0], 0.014, '#1b1c20')
+      k.put(new ConeGeometry(0.46, 0.3, 20, 1, true), iron, { at: [0, 6.62, 0], of: 'metal' })
+      k.put(new SphereGeometry(0.13, 12, 9), '#ffd9a0', { at: [0, 6.48, 0], of: 'glow', ghost: true })
+      k.lamp({ at: [0, 6.3, 0], color: LAMP, power: 52, r: 0.16 })
+    })
+    bulbs(k, [APART * (i - 0.5) + 0.1, 5.5, 1.5], [APART * (i + 0.5) - 0.1, 5.5, 1.5], 0.55, 17, { power: 0.25 })
+  }
+  side(k, '#22386b', [-1, 1, 3, 5])
+  return k
+}
+
+/** What shows when one looks along the hall: its other side, both ends, and the arches that carry the roof. */
+function across() {
+  const k = new Kit()
+  k.inside({ at: [0, 0, MIDDLE * 2], scale: [1, 1, -1] }, () => side(k, '#1b2e5b', [-1, 1]))
+  k.inside({ at: [TO, 0, MIDDLE], turn: [0, -Math.PI / 2, 0] }, () => end(k))
+  k.inside({ at: [FROM, 0, MIDDLE], turn: [0, Math.PI / 2, 0] }, () => end(k))
+  k.box([(FROM + TO) / 2, 10.85, MIDDLE], [TO - FROM, 0.26, 0.2], iron, { of: 'metal', faces: 'fkb', cell: 2.2, ghost: true })
+  for (let i = 0; i <= STALLS; i++) k.inside({ at: [APART * (i - 0.5), 5.1, MIDDLE], turn: [0, Math.PI / 2, 0] }, () => {
+    hoops(k, HALF - 0.1, 0.47, 28)
+    rod(k, [0, 4.84, 0], [0, 5.75, 0], 0.05, iron)
+  })
   return k
 }
 
@@ -194,7 +246,7 @@ function between() {
       for (const h of [0.07, 0.19, 0.31]) { k.box([0, h, s * 0.24], [0.74, 0.09, 0.02], '#9b7146', { of: 'wood', cell: 0.4 }); k.box([s * 0.36, h, 0], [0.02, 0.09, 0.48], '#9b7146', { of: 'wood', cell: 0.4 }) }
     }
     k.box([0, 0.03, 0], [0.72, 0.03, 0.46], '#6e4f32', { of: 'wood' })
-    for (let i = 0; i < 26; i++) k.put(new SphereGeometry(0.072, 9, 7), ink, { at: [(rnd() - 0.5) * 0.58, 0.27 + rnd() * 0.12, (rnd() - 0.5) * 0.34], ghost: true })
+    for (let i = 0; i < 22; i++) k.put(new SphereGeometry(0.074, 8, 6), ink, { at: [(rnd() - 0.5) * 0.58, 0.27 + rnd() * 0.12, (rnd() - 0.5) * 0.34], ghost: true })
   })
   for (let i = 0; i <= STALLS; i++) {
     const x = APART * (i - 0.5)
@@ -210,7 +262,7 @@ function between() {
 }
 
 export default function market(): Pieces {
-  const pieces: Pieces = { hall: hall(), between: between() }
+  const pieces: Pieces = { hall: hall(), across: across(), between: between() }
   paints.forEach((paint, i) => {
     const k = new Kit()
     k.inside({ at: [i * APART, 0, 0] }, () => { stall(k, paint); goods[i](k) })

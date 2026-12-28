@@ -3,17 +3,19 @@ import { Mesh, PerspectiveCamera, PlaneGeometry, RepeatWrapping, Scene, SRGBColo
 import { bit, halo, hit, PAINTED, swatches } from '../scene/bits.ts'
 import { built } from '../scene/built.ts'
 import { fetchCat, fur } from '../scene/cat.ts'
-import { city, sky, wetRoad } from '../scene/outside.ts'
+import { city, shadows, sky, wetRoad } from '../scene/outside.ts'
 import { smooth } from '../scene/path.ts'
 import { painted } from '../scene/print.ts'
 import { air, soft } from '../scene/soft.ts'
-import type { Make, Thing } from '../scene/stage.ts'
-import { label, movers, type Moment } from './moving.ts'
+import type { Make } from '../scene/stage.ts'
+import { hunt } from './hunt.ts'
+import { movers, type Moment } from './moving.ts'
 import { along, arrive, climb, LENGTH } from './plan.ts'
-import { GAP, wide as half } from './set.ts'
+import { screens } from './screens.ts'
+import { GAP, posts, wide as half } from './set.ts'
 import { signs } from './shops.ts'
 import { stops } from './stops.ts'
-import { ask, rain, weather } from './weather.ts'
+import { ask, dayAt, rain, weather } from './weather.ts'
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
 
@@ -34,24 +36,24 @@ const make: Make = async (go, soon) => {
   const shapes = built('street')
   await fetchCat()
 
-  const moving = movers(reel, bills)
+  const den = screens()
+  const toys = movers(reel, bills)
+  const moving = [...toys, den]
   const moved = moving.flatMap((m) => m.objects)
   soon(...moved)
   scene.add(...moved)
 
-  for (const { stop, text, at, size, ink, shade, glow = 0.62 } of signs) {
+  for (const { stop, text, at, size, ink, shade, glow = 1.3 } of signs) {
     const sign = new Mesh(new PlaneGeometry(...size), soft({ picture: painted(text, 1024, Math.round((1024 * size[1]) / size[0]), { ink, shade }), tinted: false, clear: true, glow }))
+    sign.name = text
     sign.position.set(stop * GAP + at[0], at[1], at[2])
     scene.add(sign)
   }
-  for (const [text, x, ink, shade] of [['Chai', -5.3, '#5c2317', '#e8c069'], ['Vada Pav', GAP * 4 - 5.5, '#7e1f18', '#f0cd78']] as const) {
-    const s = label(text, 1.5, 0.4, ink, shade)
-    s.position.set(x, 0.87, 0.75 + 0.45)
-    scene.add(s)
-  }
 
   // the shops: the light goes up under the mouse, a click walks in
-  const things: Thing[] = moving.flatMap((m) => m.things ?? [])
+  let wide = true
+  // the chai stall stands before the first shop, and a phone is too narrow to look there
+  const things = [...hunt(toys.flatMap((m) => m.things ?? []), ({ label }) => wide || label !== 'Order a chai'), ...den.things]
   let [lift, goal] = [0, 0]
   let [door, into] = [-1, 0]
   stops.forEach(({ label, href, wall }, i) => {
@@ -73,10 +75,13 @@ const make: Make = async (go, soon) => {
     scene.add(new Mesh(geometry, paint))
     for (const l of lamps) if (!l.across) scene.add(halo(l.at, l.color, Math.min(3.4, 0.35 + Math.sqrt(l.power) * 0.62), Math.min(0.7, 0.14 + l.power * 0.022)))
   }
+  air.posts.value = posts
+  let shade: ReturnType<typeof shadows> | undefined = shadows(Object.values(rest).map((s) => s.geometry))
   const glows = scene.children.filter((o) => (o as Sprite).isSprite) as Sprite[]
-  let bright = -1
+  let faded = -1
+  let light = false
 
-  let wide = true
+  let seated = 0
   const [eye, look] = [new Vector3(), new Vector3()]
   const base = { w: 1, h: 1 }
   return {
@@ -93,17 +98,22 @@ const make: Make = async (go, soon) => {
       const screens = f.walk * LENGTH
       const [stop, near, up] = [along(screens), arrive(screens), climb(screens)]
       const at = stop * GAP
-      const { day, night, rain: wet, haze, cloud } = weather(f.dt, Math.min(1, stop / 5))
+      const { night, rain: wet, haze, cloud } = weather(f.dt)
+      const day = dayAt(stop)
       const late = mix(night * 0.45, 1, Math.min(1, (stop / 6) * 0.72 + up * 0.28))
       air.day.value = day
+      const bright = dayAt(Math.round(stop)) > 0.5 // then the words are written in dark ink. This turns between two stops, where there are none
+      if (light !== bright) document.documentElement.toggleAttribute('data-day', light = bright)
       air.rain.value = wet
       air.cloud.value = cloud
       falling.visible = wet > 0.02
-      if (Math.abs(day - bright) > 0.004) { bright = day; for (const s of glows) s.material.opacity = 1 - 0.9 * day }
+      if (Math.abs(day - faded) > 0.004) { faded = day; for (const s of glows) s.material.opacity = 1 - 0.9 * day }
       air.late.value = late
       air.indoors.value = 0
       air.near.value = mix(0.0075, 0.0048, up) * (1 + haze)
       air.sky.value.setRGB(mix(mix(0.115, 0.046, late), 0.66, day), mix(mix(0.175, 0.068, late), 0.8, day), mix(mix(0.33, 0.15, late), 0.98, day))
+      const sunny = day * (1 - 0.8 * wet) * (1 - 0.7 * cloud) * (1 - 0.35 * haze)
+      air.sun.value.setRGB(2.5 * sunny, mix(1.35, 2.03, day) * sunny, mix(0.6, 1.4, day) * sunny)
       air.who.value = at
       air.dim.value = mix(0.62, 1, up)
       lift += (goal - lift) * (1 - Math.exp(-f.dt * 9))
@@ -121,16 +131,23 @@ const make: Make = async (go, soon) => {
       if (door >= 0) into = Math.min(1, into + f.dt * 2.2)
       const step = smooth(0, 1, into * 0.5) * 1.6
       if (step) { eye.lerp(new Vector3(door * GAP, 1.6, 4), step); look.lerp(new Vector3(door * GAP, 1.7, 0), step) }
+      seated = den.into(eye, look, camera)
       camera.position.copy(eye)
       camera.lookAt(look)
       const { w, h } = base
-      const aside = 1 - Math.min(1, step)
+      const aside = (1 - Math.min(1, step)) * (1 - seated)
       camera.setViewOffset(w, h, wide ? -w * 0.17 * aside : 0, wide ? 0 : h * mix(0.085, 0.15, up) * aside, w, h)
       const moment: Moment = { ...f, eye, at, late, wide, climb: up }
       for (const m of moving) m.frame?.(moment)
     },
     wake: () => { door = -1; into = goal = lift = 0 },
-    before: (gl) => { if (air.who.value < GAP * 6 || camera.position.y < 6) reflect(gl, scene, camera, []) },
+    hand: den.hand,
+    before(gl) {
+      shade?.(gl) // behind the shutter, also at night: somebody may wind the clock
+      shade = undefined
+      if (seated < 1 && (air.who.value < GAP * 6 || camera.position.y < 6)) reflect(gl, scene, camera, [])
+      den.before(gl)
+    },
   }
 }
 export default make

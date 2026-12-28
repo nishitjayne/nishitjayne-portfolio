@@ -39,6 +39,7 @@ export function Theatre() {
   const canvas = useRef<HTMLCanvasElement>(null)
   const label = useRef<HTMLSpanElement>(null)
   const bubble = useRef<HTMLParagraphElement>(null)
+  const ring = useRef<HTMLSpanElement>(null)
   const stage = useRef<Stage>(null)
   const [open, setOpen] = useState('') // the set on show
   const [flat, setFlat] = useState(false) // no 3D on this device
@@ -80,11 +81,18 @@ export function Theatre() {
             if (el.textContent !== text) el.textContent = text
             el.style.translate = `${Math.min(x + 16, innerWidth - el.offsetWidth - 12)}px ${Math.min(y + 20, innerHeight - el.offsetHeight - 12)}px`
           },
+          press(x, y) {
+            const el = ring.current!
+            el.style.translate = `${x}px ${y}px`
+            el.animate(matchMedia('(prefers-reduced-motion: reduce)').matches ? { opacity: [1, 0] } : { opacity: [1, 0], scale: [0.35, 1] }, { duration: 420, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' })
+          },
           say(line) {
             const el = bubble.current!
             hush()
             if (!line) return
-            el.textContent = line
+            const [words, found] = line.split('\n')
+            el.textContent = words
+            if (found) el.dataset.found = found; else delete el.dataset.found
             void el.offsetWidth // so a second click pops again
             el.setAttribute('data-on', '')
             clearTimeout(quiet.current)
@@ -117,6 +125,7 @@ export function Theatre() {
       <div className="theatre" data-set={set} data-flat={flat || undefined} aria-hidden>
         <canvas ref={canvas} />
         {flat && set && <picture><source media="(max-width: 640px), (max-aspect-ratio: 9/10)" srcSet={`/flat/${set}-tall.webp`} /><img src={`/flat/${set}-wide.webp`} alt="" /></picture>}
+        <span className="ring" ref={ring} />
         <span className="point" ref={label} />
         <p className="bubble" ref={bubble} />
       </div>

@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { ride } from './websites/now'
+import { LENGTH, until } from './websites/plan'
 
 type Site = { slug: string; name: string; href?: string }
 /** Room for three websites at a time: this one, the next, and the last one for the way back. */
@@ -59,15 +60,26 @@ export function Live({ sites }: { sites: Site[] }) {
     return () => { removeEventListener('message', heard); Object.assign(ride, { pane: null, seat: -1, inside: false, rests: false, turn: () => {}, calm: () => {}, step: () => {} }) }
   }, [sites])
 
-  /** Out again. The box stays, so the website does not have to load a second time. */
-  const out = () => {
+  /** Out again. The box stays, so the website does not have to load a second time. Whoever has `read` it to its end comes out there, and the ride turns to the next one as they scroll on. */
+  const out = (read = false) => {
     if (!ride.inside) return
+    const { scrollHeight, clientHeight } = document.documentElement
+    if (read) scrollTo({ top: (until(seat) / LENGTH) * (scrollHeight - clientHeight), behavior: 'instant' })
     ride.inside = false
     setInside(false)
     if (box.current!.open) box.current!.close()
     box.current!.setAttribute('open', '')
   }
   const there = front && ready[front.slug]
+  // at the end of a website the browser hands the wheel, the finger and the keys on to the box, as with any scrolling part of a page. Beside the website they belong to nothing
+  useEffect(() => {
+    if (!inside) return
+    const el = box.current!
+    const stop = (e: Event) => e.preventDefault()
+    for (const kind of ['wheel', 'touchmove']) el.addEventListener(kind, stop, { passive: false })
+    return () => { for (const kind of ['wheel', 'touchmove']) el.removeEventListener(kind, stop) }
+  }, [inside])
+  const past = () => { if (!box.current!.scrollTop) return; box.current!.scrollTop = 0; if (there) out(true) }
   // a phone has room for two of them only for a while
   const near = (i: number) => (roomy ? Math.abs(i - calm) < 2 : calm === seat && i === calm + 1)
   // in the order of the ride: a website that changes its place on the page loads again
@@ -75,12 +87,12 @@ export function Live({ sites }: { sites: Site[] }) {
   const names = loaded.map((s) => s.slug).join()
   useEffect(() => setReady((was) => Object.fromEntries(Object.entries(was).filter(([slug]) => names.split(',').includes(slug)))), [names])
   return (
-    <dialog ref={box} className="live" open data-inside={inside || undefined} aria-label={front ? `${front.name}, the real website` : 'The real website'} aria-hidden={!inside} inert={!inside} onCancel={(e) => { e.preventDefault(); out() }} onClose={() => { if (!box.current!.open) out() }} onClick={(e) => { if (e.target === box.current) out() }}>
+    <dialog ref={box} className="live" open data-inside={inside || undefined} aria-label={front ? `${front.name}, the real website` : 'The real website'} aria-hidden={!inside} inert={!inside} onCancel={(e) => { e.preventDefault(); out() }} onClose={() => { if (!box.current!.open) out() }} onClick={(e) => { if (e.target === box.current) out() }} onScroll={past}>
       {inside && front && (
         <div className="live-bar">
           <b>{front.name}</b>
           <a className="btn quiet" href={front.href} target="_blank" rel="noopener">New tab</a>
-          <button type="button" className="btn" onClick={out}>Back<span> to the ride</span></button>
+          <button type="button" className="btn" onClick={() => out()}>Back<span> to the ride</span></button>
         </div>
       )}
       <div ref={pane} className="live-pane" data-here={there || inside ? '' : undefined}>

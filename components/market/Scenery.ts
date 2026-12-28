@@ -354,6 +354,7 @@ const make: Make = async (go, soon) => {
   stalls.forEach((s, i) => {
     const { ink, shade } = paints[i]
     const sign = new Mesh(new PlaneGeometry(4.4, 0.66), soft({ picture: painted(s.name, 1024, 154, { ink, shade }), tinted: false, clear: true, glow: 1.2 }))
+    sign.name = s.name
     sign.position.set(i * APART, 4.5, 0.56)
     const shot = new Mesh(new PlaneGeometry(...PICTURE.size), soft({ picture: shots, tinted: false, glow: 0.88, own: true }))
     ;(shot.material.uniforms.crop.value as number[]).splice(0, 4, 0.5, 500 / 1880, (i % 2) * 0.5, 1 - ((Math.floor(i / 2) + 1) * 500) / 1880)
@@ -365,7 +366,7 @@ const make: Make = async (go, soon) => {
 
   for (const { geometry, lamps } of Object.values(await shapes)) {
     scene.add(new Mesh(geometry, paint))
-    for (const l of lamps) if (l.power > 2) scene.add(halo(l.at, l.color, 0.5 + Math.sqrt(l.power) * 0.34, 0.3))
+    for (const l of lamps) if (l.power > 2 && !l.across) scene.add(halo(l.at, l.color, 0.5 + Math.sqrt(l.power) * 0.34, 0.3))
   }
 
   let [lift, goal] = [0, 0]

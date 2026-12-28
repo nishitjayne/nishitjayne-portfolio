@@ -4,7 +4,7 @@ import { random } from '../scene/kit.ts'
 import { FAR } from './set.ts'
 
 /** kind: 0 stars, 1 snow, 2 smoke rings, 3 maple leaves, 4 soft shapes, 5 petals */
-export type Mood = { ink: string; kind: number; inks: [string, string, string]; many: number; size: number }
+type Mood = { ink: string; kind: number; inks: [string, string, string]; many: number; size: number }
 export const moods: Record<string, Mood> = {
   spacegrow: { ink: '#4f63e8', kind: 0, inks: ['#ffffff', '#9fb6ff', '#7fd4ff'], many: 1, size: 0.07 },
   'kali-house': { ink: '#8fb9cf', kind: 1, inks: ['#ffffff', '#e8f2f8', '#cfe2ee'], many: 1, size: 0.085 },
@@ -71,7 +71,7 @@ export function spill() {
         vec3 ink = vPick < .4 ? inks[0] : vPick < .75 ? inks[1] : inks[2];
         if (kind < .5) a = exp(-r * r * 9.) + exp(-r * r * 60.);
         else if (kind < 1.5) a = smoothstep(1., .25, r) * .9;
-        else if (kind < 2.5) a = exp(-pow((r - .62) * 5.2, 2.)) * .55 + smoothstep(1., 0., r) * .08;
+        else if (kind < 2.5) a = exp(-(r - .62) * (r - .62) * 27.) * .55 + smoothstep(1., 0., r) * .08;
         else if (kind < 3.5) { // a maple leaf: five points round a stalk
           float w = atan(q.x, -q.y);
           float edge = .30 + .5 * pow(abs(cos(w * 2.5)), .7) * (.62 + .38 * cos(w)) + .06 * cos(w * 17.);
